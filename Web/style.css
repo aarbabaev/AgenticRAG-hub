@@ -6,15 +6,17 @@ button,a,label,strong,header,footer,.tools,.brand{display:flex;align-items:cente
 button,a,select{cursor:pointer;font-weight:600;padding:9px;border-radius:10px;text-align:left}
 button:hover{background:#ebeffb}
 button:disabled{cursor:default;opacity:.56}
-.primary,.brand span,footer b,.icon{display:flex;align-items:center;justify-content:center}
-.primary,.brand span{background:linear-gradient(125deg,#2b64e0,#5142dd);color:white;border-radius:12px}
+.primary,footer b,.icon{display:flex;align-items:center;justify-content:center}
+.primary{background:linear-gradient(125deg,#2b64e0,#5142dd);color:white;border-radius:12px}
 .primary:hover{background:#253dc3}
 small{display:block;color:#677594;font-size:12px}
 .workspace{display:flex;height:100dvh}
 aside,article,main,.thread,.login{display:flex;flex-direction:column}
 aside{padding:25px 16px 16px;background:white;border-right:var(--border);width:265px}
 .brand{font-size:22px;font-weight:850;letter-spacing:-1px;margin:0 8px 30px}
-.brand span{width:36px;height:36px}
+.wordmark{white-space:nowrap;font-weight:850;color:#14254b}
+.wordmark b{color:var(--blue)}
+.login h1{margin-top:12px}
 .nav{margin-top:12px;padding-left:16px}
 aside>small{text-transform:uppercase;letter-spacing:1.6px;font-weight:750;margin:25px 12px 10px}
 nav{overflow:auto;flex:1}
@@ -100,3 +102,13 @@ aside nav{min-height:85px}
 .audit table{border-collapse:collapse;font-size:12px;width:100%;text-align:left}
 .audit td,.audit th{padding:8px;border-bottom:var(--border);white-space:nowrap}
 .audit th{background:white;position:sticky;top:0}
+.chatSearch,.answerTools,.ratingRow{display:flex;align-items:center;gap:6px}
+.chatSearch{border:var(--border);border-radius:9px;padding:6px 9px;color:#64718e;margin:8px 0}
+.chatSearch:focus-within{border-color:var(--blue)}
+.chatSearch input{border:0;outline:none;min-width:0;flex:1;font:inherit;font-size:13px;color:inherit}
+.answerTools{margin-top:9px;font-size:12px;color:#617391}
+.answerTools button{padding:7px}
+.answerTools button[aria-pressed=true]{background:#e4edff;color:#234cc9}
+.ratingRow{justify-content:space-between;font-size:13px;padding:8px 0;border-bottom:var(--border)}
+.ratingRow span:last-child{color:#9a3655}
+aside{overflow-y:auto}

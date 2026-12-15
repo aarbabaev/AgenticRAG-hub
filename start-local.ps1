@@ -28,10 +28,10 @@ if (!(Test-Path $envFile)) {
     $account.credentials = @(@{type='password';value=$password;temporary=$false})
   }
   $realm = @{
-    realm='hub'; enabled=$true; sslRequired='none'; registrationAllowed=$false
+    realm='hub'; displayName='Arm.AI Hub'; enabled=$true; sslRequired='none'; registrationAllowed=$false
     users=$accounts
     clients=@(@{
-      clientId='hub'; secret=$client; protocol='openid-connect'; publicClient=$false
+      clientId='hub'; name='Arm.AI Hub'; secret=$client; protocol='openid-connect'; publicClient=$false
       standardFlowEnabled=$true; directAccessGrantsEnabled=$false
       redirectUris=@('http://127.0.0.1:5210/signin-oidc')
       attributes=@{'post.logout.redirect.uris'='http://127.0.0.1:5210/signout-callback-oidc'}

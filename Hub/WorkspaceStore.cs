@@ -22,7 +22,7 @@ sealed class WorkspaceStore
     {
         var path = Path.GetFullPath(config["Workspace:Path"]!);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        connection = new SqliteConnectionStringBuilder { DataSource = path, DefaultTimeout = 5 }.ToString();
+        connection = new SqliteConnectionStringBuilder { DataSource = path, DefaultTimeout = 5, ForeignKeys = true }.ToString();
         days = Math.Clamp(config.GetValue<int>("Workspace:RetentionDays"), 1, 365);
         using var db = Open();
         using var cmd = db.CreateCommand();
@@ -30,6 +30,10 @@ sealed class WorkspaceStore
             PRAGMA journal_mode=WAL;
             CREATE TABLE IF NOT EXISTS Chats(Id TEXT PRIMARY KEY, Owner TEXT, Updated INTEGER, Body TEXT);
             CREATE INDEX IF NOT EXISTS ByOwner ON Chats(Owner,Updated);
+            CREATE TABLE IF NOT EXISTS Ratings(
+                ChatId TEXT REFERENCES Chats(Id) ON DELETE CASCADE, TurnNo INTEGER,
+                Vote INTEGER NOT NULL CHECK(Vote IN (-1,1)), Scope TEXT, Updated INTEGER,
+                PRIMARY KEY(ChatId,TurnNo));
             CREATE TABLE IF NOT EXISTS Events(Time INTEGER, Actor TEXT, Action TEXT, Scope TEXT, Status INTEGER, Ms INTEGER);
             CREATE INDEX IF NOT EXISTS Recent ON Events(Time);
             """;
@@ -62,7 +66,46 @@ sealed class WorkspaceStore
         return cmd.ExecuteScalar() is string body ? Read(body, allowed) : null;
     }
 
-    public List<object> List(string owner, Topic[] allowed)
+    public object? History(string owner, string id, Topic[] allowed)
+    {
+        var turns = Load(owner, id, allowed);
+        if (turns == null) return null;
+        using var db = Open();
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = "SELECT TurnNo,Vote FROM Ratings WHERE ChatId=$id";
+        cmd.Parameters.AddWithValue("$id", id);
+        using var rows = cmd.ExecuteReader();
+        var ratings = new Dictionary<int, int>();
+        while (rows.Read()) ratings.Add(rows.GetInt32(0), rows.GetInt32(1));
+        return turns.Select((turn, i) => new { turn.Question, turn.Result, rating = ratings.GetValueOrDefault(i) }).ToArray();
+    }
+
+    public IResult Rate(string owner, string id, int index, int vote, Topic[] allowed)
+    {
+        if (vote is < -1 or > 1) return Results.BadRequest(new { error = "Invalid rating." });
+        using var db = Open();
+        using var tx = db.BeginTransaction();
+        using var cmd = db.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "SELECT Body FROM Chats WHERE Id=$id AND Owner=$owner";
+        cmd.Parameters.AddWithValue("$id", id);
+        cmd.Parameters.AddWithValue("$owner", owner);
+        if (cmd.ExecuteScalar() is not string body || Read(body, allowed) is not Turn[] turns ||
+            index < 0 || index >= turns.Length) return Results.NotFound();
+        cmd.CommandText = vote == 0 ? "DELETE FROM Ratings WHERE ChatId=$id AND TurnNo=$index" : """
+            INSERT INTO Ratings VALUES($id,$index,$vote,$scope,$now)
+            ON CONFLICT(ChatId,TurnNo) DO UPDATE SET Vote=excluded.Vote, Updated=excluded.Updated
+            """;
+        cmd.Parameters.AddWithValue("$index", index);
+        cmd.Parameters.AddWithValue("$vote", vote);
+        cmd.Parameters.AddWithValue("$scope", JsonSerializer.Serialize(turns[index].Result.Topics));
+        cmd.Parameters.AddWithValue("$now", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        cmd.ExecuteNonQuery();
+        tx.Commit();
+        return Results.Ok(new { vote });
+    }
+
+    public List<object> List(string owner, Topic[] allowed, string? query = null)
     {
         using var db = Open();
         using var cmd = db.CreateCommand();
@@ -73,7 +116,11 @@ sealed class WorkspaceStore
         while (r.Read())
         {
             var turns = Read(r.GetString(2), allowed);
-            if (turns != null) result.Add(new { id = r[0], updated = r[1], title = turns[0].Question, count = turns.Length });
+            if (turns == null) continue;
+            if (!string.IsNullOrWhiteSpace(query) && !turns.Any(t =>
+                t.Question.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                t.Result.Answer.Contains(query, StringComparison.OrdinalIgnoreCase))) continue;
+            result.Add(new { id = r[0], updated = r[1], title = turns[0].Question, count = turns.Length });
         }
         return result;
     }
@@ -126,10 +173,20 @@ sealed class WorkspaceStore
         using var r = cmd.ExecuteReader();
         List<AuditRow> rows = [];
         while (r.Read()) rows.Add(new(r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetInt32(4), r.GetInt64(5)));
+        r.Close();
+        cmd.CommandText = """
+            SELECT topic.value, SUM(Vote=1), SUM(Vote=-1)
+            FROM Ratings, json_each(Scope) AS topic
+            WHERE Updated >= $since GROUP BY topic.value ORDER BY SUM(Vote=-1) DESC
+            """;
+        List<object> feedback = [];
+        using (var votes = cmd.ExecuteReader())
+            while (votes.Read()) feedback.Add(new { id = votes.GetString(0), helpful = votes.GetInt32(1), unhelpful = votes.GetInt32(2) });
         var asks = rows.Where(e => e.Action == "ask").ToArray();
         var times = asks.Where(e => e.Status == 200).Select(e => e.Ms).Order().ToArray();
         return new
         {
+            feedback,
             count = asks.Length,
             errors = asks.Count(e => e.Status >= 400),
             denied = rows.Count(e => e.Status == 403),

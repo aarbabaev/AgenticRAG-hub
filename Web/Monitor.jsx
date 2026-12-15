@@ -29,6 +29,13 @@ export default function Monitor({request}){
     <h3>Topic requests</h3>
     {topics.map(t=><div key={t.id} className="bar"><span>{t.id}</span><progress max={topics[0].count} value={t.count}/><b>{t.count}</b></div>)}
     {!topics.length&&<small>No requests yet.</small>}
+    <h3>Answer feedback</h3>
+    {!data.feedback?.length?<small>No ratings in the last 24 hours.</small>:<>
+      <small>Each answer counts once per topic involved.</small>
+      {data.feedback.map(f=><div className="ratingRow" key={f.id}>
+        <b>{f.id}</b><span>{f.helpful} helpful</span><span>{f.unhelpful} not helpful</span>
+      </div>)}
+    </>}
     <h3>Recent activity</h3>
     <div className="audit"><table><thead><tr>{['Time','SSO ID','Action','Topic','Status','ms'].map(h=><th key={h}>{h}</th>)}</tr></thead>
     <tbody>{data.recent.map((r,i)=><tr key={i}><td>{new Date(r.time).toLocaleTimeString()}</td>

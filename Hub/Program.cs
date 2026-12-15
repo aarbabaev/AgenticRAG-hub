@@ -174,7 +174,11 @@ api.MapGet("/documents/{id}", (string id, HttpContext ctx, IHttpClientFactory fa
 api.MapPost("/ask", (Ask ask, HttpContext ctx, Orchestrator orchestrator, CancellationToken ct) => orchestrator.AskAsync(ask, ctx, ct));
 api.MapGet("/chats", (HttpContext ctx, WorkspaceStore store) => store.List((string)ctx.Items["owner"]!, Available(ctx)));
 api.MapGet("/chats/{id}", (string id, HttpContext ctx, WorkspaceStore store) =>
-    store.Load((string)ctx.Items["owner"]!, id, Available(ctx)) is Turn[] turns ? Results.Ok(turns) : Results.NotFound());
+    store.History((string)ctx.Items["owner"]!, id, Available(ctx)) is object turns ? Results.Ok(turns) : Results.NotFound());
+api.MapPost("/chats/search", (ChatSearch search, HttpContext ctx, WorkspaceStore store) =>
+    store.List((string)ctx.Items["owner"]!, Available(ctx), search.Query?.Trim()));
+api.MapPost("/chats/{id}/ratings/{index:int}", (string id, int index, Rating rating, HttpContext ctx, WorkspaceStore store) =>
+    store.Rate((string)ctx.Items["owner"]!, id, index, rating.Vote, Available(ctx)));
 api.MapDelete("/chats/{id}", (string id, HttpContext ctx, WorkspaceStore store) =>
     store.Delete((string)ctx.Items["owner"]!, id) ? Results.NoContent() : Results.NotFound());
 var admin = api.MapGroup("/admin");
@@ -297,6 +301,8 @@ static async Task<IResult> Forward(Topic? topic, string? question, IHttpClientFa
 }
 
 
+record Rating(int Vote);
+record ChatSearch(string? Query);
 record Topic(string Id, string Title, string Example, string Keywords, string Url, string Key, bool Slot = false);
 record AccessState(bool Admin, Dictionary<string, string> Banks, string[] Grants);
 record AdminChange(string Action, string? Topic, string? Title);

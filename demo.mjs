@@ -53,7 +53,7 @@ await Promise.all([base,...config.Topics.map(t=>t.Url)].map(async url => {
   }
   throw Error('Startup timeout for '+url)
 }))
-console.log('AI Hub ready at '+base)
+console.log('Arm.AI Hub ready at '+base)
 if (testing) {
   let cookie = ''
   async function call(path, status=200, body) {
@@ -123,8 +123,17 @@ if (testing) {
   assert.equal(frames.at(-1).type,'done')
   assert.match(frames.at(-1).reply.answer,/Anna Volkova/)
   assert.equal((await (await call('/api/chats/'+saved.chatId)).json()).length,2)
+  const rate='/api/chats/'+saved.chatId+'/ratings/0'
+  await call(rate,400,{vote:9})
+  await call(rate,200,{vote:-1})
+  await call(rate,200,{vote:1})
+  assert.equal((await (await call('/api/chats/'+saved.chatId)).json())[0].rating,1)
+  assert.equal((await (await call('/api/chats/search',200,{query:'VOLKOVA'})).json())[0].id,saved.chatId)
   const report=await (await call('/api/admin/monitor')).json()
   assert.ok(report.count>0)
+  assert.deepEqual(report.feedback,[{id:'people',helpful:1,unhelpful:0}])
+  await call(rate,200,{vote:0})
+  assert.equal((await (await call('/api/admin/monitor')).json()).feedback.length,0)
   assert.ok(!JSON.stringify(report).includes('Vasya Pupkin'))
   await call('/logout',200,{})
   await call('/api/me',401)
@@ -133,6 +142,8 @@ if (testing) {
   await upload('invalid.pdf',Buffer.from('invalid'),403)
   await call('/api/admin/monitor',403)
   await call('/api/chats/'+saved.chatId,404)
+  await call(rate,404,{vote:1})
+  assert.deepEqual(await (await call('/api/chats/search',200,{query:'Vasya'})).json(),[])
   await call('/api/ask',404,{question:'Continue',chatId:saved.chatId})
   assert.equal((await fetch(base+'/api/chats/'+saved.chatId,{method:'DELETE',headers:{cookie}})).status,404)
   assert.equal((await fetch(base+'/api/ask',{method:'POST',headers:{cookie,Origin:'https://example.org','Content-Type':'application/json'},body:'{}'})).status,403)
@@ -151,6 +162,7 @@ if (testing) {
   db.exec("DELETE FROM TopicGrants WHERE EmployeeId=5 AND TopicId='hr'")
   await call('/api/documents/hr',403)
   await call('/api/chats/'+privateChat.chatId,404)
+  await call('/api/chats/'+privateChat.chatId+'/ratings/0',404,{vote:1})
   await call('/api/ask',404,{question:'What was the last answer?',chatId:privateChat.chatId})
   assert.deepEqual(await (await call('/api/chats')).json(),[])
   db.exec("INSERT INTO TopicGrants VALUES (5,'hr')")

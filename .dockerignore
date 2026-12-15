@@ -17,5 +17,6 @@
 !Web/
 !Web/package*.json
 !Web/*.css
+!Web/*.svg
 !Web/*.jsx
 !Web/index.html

@@ -19,7 +19,7 @@ def pdf(folder,title,sections):
         out.rect(0,670,595,172,fill=1,stroke=0)
         out.setFillColorRGB(.55,.88,.94)
         out.setFont('Helvetica-Bold',11)
-        out.drawString(48,790,'AI HUB    /    '+title.upper())
+        out.drawString(48,790,'Arm.AI Hub    /    '+title.upper())
         out.setFillColorRGB(1,1,1)
         out.setFont('Helvetica-Bold',24)
         out.drawString(48,720,heading)
@@ -39,14 +39,14 @@ def pdf(folder,title,sections):
 
 def word(folder,title,sections):
     doc=Document()
-    doc.core_properties.author='AI Hub'
+    doc.core_properties.author='Arm.AI Hub'
     doc.styles['Normal'].font.name='Calibri'
     doc.styles['Normal'].font.size=Pt(12)
     doc.add_heading(title,0)
     for heading,body in sections:
         doc.add_heading(heading,1)
         doc.add_paragraph(body)
-    doc.sections[0].footer.paragraphs[0].add_run('AI HUB   /   FICTIONAL TRAINING MATERIAL').font.color.rgb=RGBColor.from_string('345B82')
+    doc.sections[0].footer.paragraphs[0].add_run('Arm.AI Hub   /   FICTIONAL TRAINING MATERIAL').font.color.rgb=RGBColor.from_string('345B82')
     doc.save(root/folder/(title+'.docx'))
 
 def excel(folder,title,sheets):
@@ -65,7 +65,7 @@ def excel(folder,title,sheets):
                 col.width=max(col.width,len(str(cell.value))+6)
         sheet.freeze_panes='B2'
         sheet.auto_filter.ref=sheet.dimensions
-        sheet.oddFooter.left.text='Synthetic AI Hub records'
+        sheet.oddFooter.left.text='Synthetic Arm.AI Hub records'
     book.save(root/folder/(title+'.xlsx'))
 
 pdf('hr','Employee benefits',[
