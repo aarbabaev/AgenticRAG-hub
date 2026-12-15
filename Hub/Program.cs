@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
+var local = builder.Environment.IsEnvironment("Local");
 var demo = builder.Environment.IsDevelopment() && config.GetValue<bool>("Demo");
 var topics = config.GetSection("Topics").Get<Topic[]>() ?? [];
 if (topics.Length == 0 || topics.DistinctBy(t => t.Id).Count() != topics.Length)
@@ -14,7 +15,7 @@ foreach (var t in topics)
 {
     var uri = new Uri(t.Url);
     if (!(demo && uri.IsLoopback) &&
-        (uri.Scheme != "https" || string.IsNullOrWhiteSpace(t.Key) || t.Key == "demo-key"))
+        ((uri.Scheme != "https" && !(local && uri.Scheme == "http" && uri.Host == t.Id)) || string.IsNullOrWhiteSpace(t.Key) || t.Key == "demo-key"))
         throw new InvalidOperationException($"Check transport and key for {t.Id}");
 }
 
@@ -23,19 +24,35 @@ var auth = builder.Services.AddAuthentication(cookie).AddCookie(o =>
 {
     o.Cookie.HttpOnly = true;
     o.Cookie.SameSite = SameSiteMode.Lax;
-    o.Cookie.SecurePolicy = demo ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
+    o.Cookie.SecurePolicy = demo || local ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
     o.ExpireTimeSpan = TimeSpan.FromMinutes(45);
     o.SlidingExpiration = false;
     o.Events.OnRedirectToLogin = ctx => { ctx.Response.StatusCode = 401; return Task.CompletedTask; };
 });
 if (!demo)
 {
-    var tenant = Guid.Parse(config["Entra:TenantId"]!);
     auth.AddOpenIdConnect("Entra", o =>
     {
-        o.Authority = $"https://login.microsoftonline.com/{tenant}/v2.0";
-        o.ClientId = config["Entra:ClientId"]!;
-        o.ClientSecret = config["Entra:ClientSecret"];
+        if (local)
+        {
+            o.Authority = config["LocalSSO:Issuer"]!;
+            o.ClientId = config["LocalSSO:ClientId"]!;
+            o.ClientSecret = config["LocalSSO:ClientSecret"];
+            o.RequireHttpsMetadata = false;
+            o.BackchannelHttpHandler = new LocalIdentityHandler(new Uri(o.Authority), new Uri(config["LocalSSO:Internal"]!));
+            o.ResponseMode = "query";
+            o.SaveTokens = true;
+            o.Scope.Add("email");
+            o.CorrelationCookie.SecurePolicy = o.NonceCookie.SecurePolicy = CookieSecurePolicy.None;
+            o.CorrelationCookie.SameSite = o.NonceCookie.SameSite = SameSiteMode.Lax;
+        }
+        else
+        {
+            var tenant = Guid.Parse(config["Entra:TenantId"]!);
+            o.Authority = $"https://login.microsoftonline.com/{tenant}/v2.0";
+            o.ClientId = config["Entra:ClientId"]!;
+            o.ClientSecret = config["Entra:ClientSecret"];
+        }
         o.ResponseType = "code";
         o.UsePkce = true;
         o.MapInboundClaims = false;
@@ -44,7 +61,7 @@ if (!demo)
     });
 }
 builder.Services.AddAuthorization();
-builder.Services.AddHttpClient("agent", c => c.Timeout = TimeSpan.FromSeconds(40))
+builder.Services.AddHttpClient("agent", c => c.Timeout = local ? TimeSpan.FromSeconds(135) : TimeSpan.FromSeconds(40))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 var app = builder.Build();
 app.Use(async (ctx, next) =>
@@ -64,7 +81,7 @@ app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapGet("/health", () => Results.Ok());
-app.MapGet("/api/auth", () => new { demo });
+app.MapGet("/api/auth", () => new { demo, local });
 if (demo)
 {
     app.MapPost("/demo", async (HttpContext ctx, string? profile) =>
@@ -78,11 +95,9 @@ if (demo)
     });
 }
 else app.MapGet("/login", () => Results.Challenge(new AuthenticationProperties { RedirectUri = "/" }, ["Entra"]));
-app.MapPost("/logout", async (HttpContext ctx) =>
-{
-    await ctx.SignOutAsync(cookie);
-    return Results.Ok();
-}).RequireAuthorization();
+app.MapPost("/logout", () => local
+    ? Results.SignOut(new AuthenticationProperties { RedirectUri = "/" }, ["Entra", cookie])
+    : Results.SignOut(null, [cookie])).RequireAuthorization();
 
 var directory = topics.Single(t => t.Id == "people");
 Topic[] Available(HttpContext ctx) => (Topic[])ctx.Items["topics"]!;
@@ -90,7 +105,7 @@ var api = app.MapGroup("/api").RequireAuthorization();
 api.AddEndpointFilter(async (context, next) =>
 {
     var http = context.HttpContext;
-    var subject = http.User.FindFirstValue("oid");
+    var subject = http.User.FindFirstValue(local ? "sub" : "oid");
     if (string.IsNullOrEmpty(subject) || (!demo && !Guid.TryParse(subject, out _)))
         return Error(403, "An employee identity is required.");
     using var client = CreateClient(directory, http.RequestServices.GetRequiredService<IHttpClientFactory>());
@@ -118,7 +133,7 @@ api.AddEndpointFilter(async (context, next) =>
 });
 api.MapGet("/me", (ClaimsPrincipal user, HttpContext ctx) => new {
     admin = ctx.Items["admin"],
-    name = user.Identity?.Name, email = user.FindFirstValue("preferred_username") ?? user.FindFirstValue(ClaimTypes.Email)
+    name = user.Identity?.Name, email = user.FindFirstValue("email") ?? user.FindFirstValue("preferred_username") ?? user.FindFirstValue(ClaimTypes.Email)
 });
 api.MapGet("/topics", (HttpContext ctx) => Available(ctx).Select(t => new { t.Id, t.Title, t.Example }));
 api.MapGet("/documents/{id}", (string id, HttpContext ctx, IHttpClientFactory factory, CancellationToken ct) =>

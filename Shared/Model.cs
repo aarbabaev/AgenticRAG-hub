@@ -7,16 +7,31 @@ using Microsoft.Extensions.Configuration;
 public static class Model
 {
     static readonly HttpClient Client = new() { Timeout = TimeSpan.FromSeconds(25) };
-    static readonly DefaultAzureCredential Credential = new();
+    static readonly Lazy<DefaultAzureCredential> Credential = new(() => new DefaultAzureCredential());
+    static readonly HttpClient Local = new(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false })
+        { Timeout = TimeSpan.FromMinutes(2) };
 
     public static async Task<string?> CompleteAsync(IConfiguration config, string instruction,
         string input, CancellationToken ct)
     {
         if (!bool.TryParse(config["AI:Enabled"], out var enabled) || !enabled) return null;
         var endpoint = new Uri(config["AI:Endpoint"]!);
+        if (config["AI:Provider"] == "Ollama")
+        {
+            if (endpoint.Scheme != "http" || !(endpoint.IsLoopback || endpoint.Host == "host.docker.internal"))
+                throw new InvalidOperationException("Expected a local Ollama endpoint");
+            using var result = await Local.PostAsJsonAsync(new Uri(endpoint, "/api/chat"), new {
+                model = config["AI:Deployment"], stream = false, think = false,
+                options = new { temperature = 0, num_predict = 512, num_ctx = 8192 },
+                messages = new[] { new { role = "system", content = instruction }, new { role = "user", content = input } }
+            }, ct);
+            result.EnsureSuccessStatusCode();
+            using var local = await result.Content.ReadFromJsonAsync<JsonDocument>(ct);
+            return local!.RootElement.GetProperty("message").GetProperty("content").GetString()?.Trim();
+        }
         if (endpoint.Scheme != "https" || !endpoint.Host.EndsWith(".openai.azure.com", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Expected an Azure OpenAI endpoint");
-        var token = await Credential.GetTokenAsync(new(["https://cognitiveservices.azure.com/.default"]), ct);
+        var token = await Credential.Value.GetTokenAsync(new(["https://cognitiveservices.azure.com/.default"]), ct);
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(endpoint, "/openai/v1/chat/completions"));
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.Token);
         request.Content = JsonContent.Create(new {

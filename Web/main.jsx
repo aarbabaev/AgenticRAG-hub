@@ -39,12 +39,14 @@ async function request(url, body) {
 function App() {
   const [user,setUser] = useState()
   const [topics,setTopics] = useState([])
+  const [local,setLocal] = useState(false)
   const [demo,setDemo] = useState(false)
   const [error,setError] = useState('')
   useEffect(() => {
     async function init(){
       const auth = await request('/api/auth')
       setDemo(auth.demo)
+      setLocal(auth.local)
       const me = await request('/api/me')
       if (me) setTopics(await request('/api/topics'))
       setUser(me)
@@ -53,6 +55,14 @@ function App() {
   }, [])
   async function session(path){
     try {
+      if(local && path==='/logout'){
+        const form = document.createElement('form')
+        form.method='post'
+        form.action=path
+        document.body.appendChild(form)
+        form.submit()
+        return
+      }
       await request(path,null)
       location.replace('/')
     } catch(e) { setError(e.message) }
@@ -63,7 +73,7 @@ function App() {
     <Mark/><h1>AI Hub</h1><p>Find people, projects and company policies in one place.</p>
     {demo ? <><button className="primary" onClick={() => session('/demo')}>Anna Volkova · All topics <ArrowUpRight/></button>
       <button onClick={() => session('/demo?profile=ivan')}>Ivan Petrov · Limited access <ArrowUpRight/></button></>
-      : <a className="primary" href="/login">Sign in with Microsoft <ArrowUpRight/></a>}
+      : <a className="primary" href="/login">{local ? "Sign in with Keycloak" : "Sign in with Microsoft"} <ArrowUpRight/></a>}
     <small>{demo ? 'Demo data · Fictional employees' : 'For company employees only'}</small>
   </section></main>
   return <Workspace {...{user,topics,demo}} logout={() => session('/logout')}/>

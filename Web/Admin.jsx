@@ -65,7 +65,7 @@ export default function Admin({request, close}) {
         <input type="checkbox" checked={user.grants.includes(t.id)}
           onChange={e=>save({action:'grant',id:user.id,topic:t.id,allow:e.target.checked},'Permissions updated.')}/></label>)}
       {!user.linked && <form key={user.id} onSubmit={submit}>
-        <label>Microsoft Entra object ID<input name="subject" placeholder="00000000-0000-0000-0000-000000000000" required/></label>
+        <label>SSO user ID (UUID)<input name="subject" placeholder="00000000-0000-0000-0000-000000000000" required/></label>
         <button className="primary">Link identity</button>
       </form>}
     </>}

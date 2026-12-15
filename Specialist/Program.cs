@@ -25,6 +25,8 @@ if (topic == "people")
         ?? throw new InvalidOperationException("Missing ConnectionStrings:People"));
     people.Initialize(builder.Environment.IsDevelopment());
     people.InitializeAdmin(builder.Environment.IsDevelopment());
+    if (builder.Environment.IsEnvironment("Local"))
+        people.InitializeLocal(config["LocalSSO:AdminId"]!,config["LocalSSO:ReaderId"]!);
 }
 else
 {

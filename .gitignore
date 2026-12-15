@@ -9,6 +9,9 @@ Hub/wwwroot/
 .env*
 .vs/
 *.user
-appsettings.Local.json
+appsettings.Secrets.json
 *.pfx
 *.pem
+accounts.txt
+hub-realm.json
+local.env

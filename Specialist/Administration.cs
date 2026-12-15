@@ -16,6 +16,26 @@ internal sealed partial class People
         cmd.ExecuteNonQuery();
     }
 
+    public void InitializeLocal(string admin, string reader)
+    {
+        using var db = Open();
+        using var tx = db.BeginTransaction();
+        using var cmd = db.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "CREATE TABLE IF NOT EXISTS LocalSetup(Id INTEGER PRIMARY KEY); INSERT OR IGNORE INTO LocalSetup VALUES(1);";
+        if (cmd.ExecuteNonQuery() == 0) return;
+        cmd.CommandText = """
+            INSERT INTO Identities(Subject,EmployeeId) VALUES ($admin,2),($reader,5);
+            INSERT INTO Administrators VALUES ($admin);
+            INSERT OR IGNORE INTO TopicGrants VALUES
+                (2,'people'),(2,'policy'),(2,'hr'),(2,'bank-zpb'),(5,'people'),(5,'hr');
+            """;
+        cmd.Parameters.AddWithValue("$admin",Guid.Parse(admin).ToString());
+        cmd.Parameters.AddWithValue("$reader",Guid.Parse(reader).ToString());
+        cmd.ExecuteNonQuery();
+        tx.Commit();
+    }
+
     public object AccessFor(string subject)
     {
         using var db = Open();

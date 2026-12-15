@@ -1,0 +1,78 @@
+name: agenticrag-hub
+x-agent: &agent
+  image: agenticrag-specialist:local
+  restart: unless-stopped
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+services:
+  identity:
+    image: quay.io/keycloak/keycloak:26.7.4
+    restart: unless-stopped
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_HOSTNAME: http://127.0.0.1:5216
+      KC_BOOTSTRAP_ADMIN_USERNAME: local-admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Use start-local.ps1}
+    ports: ["127.0.0.1:5216:8080"]
+    volumes:
+      - identity-data:/opt/keycloak/data
+      - "${HUB_STATE}/hub-realm.json:/opt/keycloak/data/import/hub-realm.json:ro"
+  hub:
+    build: { context: ., target: hub }
+    image: agenticrag-hub:local
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports: ["127.0.0.1:5210:8080"]
+    depends_on: [identity, people, policy, hr, bank-zpb, bank-01]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Local
+      LocalSSO__ClientSecret: ${CLIENT_SECRET}
+      Topics__0__Key: ${KEY_0}
+      Topics__1__Key: ${KEY_1}
+      Topics__2__Key: ${KEY_2}
+      Topics__3__Key: ${KEY_3}
+      Topics__4__Key: ${KEY_4}
+  people:
+    <<: *agent
+    build: { context: ., target: specialist }
+    environment:
+      ASPNETCORE_ENVIRONMENT: Local
+      Topic: people
+      ServiceKey: ${KEY_0}
+    volumes: ["people-data:/data"]
+  policy:
+    <<: *agent
+    environment:
+      ASPNETCORE_ENVIRONMENT: Local
+      Topic: policy
+      ServiceKey: ${KEY_1}
+    volumes: ["policy-data:/data"]
+  hr:
+    <<: *agent
+    environment:
+      ASPNETCORE_ENVIRONMENT: Local
+      Topic: hr
+      ServiceKey: ${KEY_2}
+    volumes: ["hr-data:/data"]
+  bank-zpb:
+    <<: *agent
+    environment:
+      ASPNETCORE_ENVIRONMENT: Local
+      Topic: bank-zpb
+      ServiceKey: ${KEY_3}
+    volumes: ["bank-zpb-data:/data"]
+  bank-01:
+    <<: *agent
+    environment:
+      ASPNETCORE_ENVIRONMENT: Local
+      Topic: bank-01
+      ServiceKey: ${KEY_4}
+    volumes: ["bank-01-data:/data"]
+volumes:
+  identity-data:
+  people-data:
+  policy-data:
+  hr-data:
+  bank-zpb-data:
+  bank-01-data:
