@@ -20,6 +20,8 @@ services:
   hub:
     build: { context: ., target: hub }
     image: agenticrag-hub:local
+    volumes: ["hub-data:/data"]
+    gpus: all
     restart: unless-stopped
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -27,6 +29,7 @@ services:
     depends_on: [identity, people, policy, hr, bank-zpb, bank-01]
     environment:
       ASPNETCORE_ENVIRONMENT: Local
+      NVIDIA_DRIVER_CAPABILITIES: utility
       LocalSSO__ClientSecret: ${CLIENT_SECRET}
       Topics__0__Key: ${KEY_0}
       Topics__1__Key: ${KEY_1}
@@ -70,6 +73,7 @@ services:
       ServiceKey: ${KEY_4}
     volumes: ["bank-01-data:/data"]
 volumes:
+  hub-data:
   identity-data:
   people-data:
   policy-data:

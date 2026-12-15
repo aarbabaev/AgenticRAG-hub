@@ -1,3 +1,4 @@
+import {History, Trash2, Square} from 'lucide-react'
 import Admin from './Admin.jsx'
 import React, {useEffect, useRef, useState} from 'react'
 import {createRoot} from 'react-dom/client'
@@ -88,11 +89,38 @@ function Workspace({user,topics,demo,logout}) {
   const [question,edit] = useState('')
   const [messages,update] = useState([])
   const [pending,wait] = useState(false)
+  const [chats,setChats]=useState([])
+  const [chat,setChat]=useState(null)
+  const abort=useRef()
+  async function refresh(){
+    const list=await request('/api/chats')
+    setChats(list)
+  }
+  useEffect(()=>{refresh().catch(()=>setChats([]))},[])
+  async function reopen(id){
+    wait(true)
+    try {
+      const turns=await request('/api/chats/'+id)
+      update(turns.flatMap(t=>[{question:t.question},t.result]))
+      setChat(id)
+      choose('')
+      edit('')
+      toggle(false)
+    } catch {start('');update([{error:'Conversation unavailable.'}]);setChats([])}
+    finally {wait(false)}
+  }
+  async function remove(id){
+    if(!confirm('Permanently delete this conversation?'))return
+    await request('/api/chats/'+id,'DELETE')
+    if(chat===id)start('')
+    await refresh()
+  }
   const end = useRef()
   const field = useRef()
   const selected = topics.find(t=>t.id===topic)
   useEffect(() => {end.current?.scrollIntoView({block:'end'})}, [messages])
   function start(id) {
+    setChat(null)
     choose(id)
     update([])
     edit('')
@@ -105,14 +133,41 @@ function Workspace({user,topics,demo,logout}) {
     edit('')
     wait(true)
     const history = [...messages,{question:q}]
-    update(history)
+    const controller=new AbortController()
+    abort.current=controller
+    update([...history,{status:'Planning…'}])
     try {
-      const result = await request('/api/ask', {question:q, topic:id || null})
-      update([...history,result])
+      const response=await fetch('/api/ask',{method:'POST',signal:controller.signal,headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({question:q,topic:id||null,save:true,stream:true,chatId:chat})})
+      if(response.status===401){location.reload();return}
+      if(!response.ok)throw Error((await response.json()).error||'Request failed.')
+      const reader=response.body.pipeThrough(new TextDecoderStream()).getReader()
+      let buffer='',answer='',plan={},complete=false
+      for(;;){
+        const {done,value}=await reader.read()
+        if(done)break
+        const lines=(buffer+value).split('\n')
+        buffer=lines.pop()
+        for(const line of lines){
+          if(!line)continue
+          const event=JSON.parse(line)
+          if(event.type==='error')throw Error(event.error)
+          if(event.type==='plan'){plan=event;update([...history,{...plan,status:'Checking sources…'}])}
+          if(event.type==='token'){answer+=event.delta;update([...history,{...plan,answer}])}
+          if(event.type==='done'){
+            complete=true
+            update([...history,event.reply])
+            setChat(event.reply.chatId)
+            refresh().catch(()=>setChats([]))
+          }
+        }
+      }
+      if(!complete)throw Error('The connection was interrupted.')
     } catch(e) {
-      update([...history,{error:e.message}])
+      const stopped=controller.signal.aborted
+      update([...history,{error:stopped?'Stopped.':e.message}])
       edit(q)
-    } finally {wait(false)}
+    } finally {abort.current=null;wait(false)}
   }
   return <div className="workspace">
     {open && <button className="veil" aria-label="Close menu" onClick={()=>toggle(false)}/>}
@@ -128,6 +183,11 @@ function Workspace({user,topics,demo,logout}) {
             <Icon id={t.id}/>{t.title}
           </button>)}
       </nav>
+      {chats.length>0 && <><small className="recents"><History size={14}/>Recent chats</small>
+      <div className="history">{chats.map(c=><div key={c.id} data-current={chat===c.id}>
+        <button title={c.title} disabled={pending} onClick={()=>reopen(c.id)}>{c.title}</button>
+        <button aria-label="Delete chat" disabled={pending} onClick={()=>remove(c.id)}><Trash2 size={14}/></button>
+      </div>)}</div></>}
       <footer><b>{user.name.split(' ').map(s=>s[0]).join('').slice(0,2)}</b>
         <div>{user.name}<small title={user.email}>{user.email}</small></div>
         <button title="Sign out" aria-label="Sign out" onClick={logout}><LogOut size={18}/></button>
@@ -143,9 +203,9 @@ function Workspace({user,topics,demo,logout}) {
           <section className="thread" aria-live="polite">
             {messages.map((m,i)=>m.question ? <div className="bubble" key={i}>{m.question}</div> :
               <div className="answer" key={i}>
-                <strong><Icon id={m.topic}/>{topics.find(t=>t.id===m.topic)?.title || m.topic || 'AI Hub'}</strong>
-                {m.error || m.answer}
-                <div>{m.sources?.map((s,j)=><small key={j}><FileText size={14}/>{m.links?.[j] ? <a target="_blank" rel="noreferrer" href={'/api/files/'+m.topic+'/'+m.links[j]}>{s}</a> : s}</small>)}</div>
+                <strong><Icon id={m.topic}/>{m.topics?.map(id=>topics.find(t=>t.id===id)?.title||id).join(' + ') || 'AI Hub'}</strong>
+                {m.error || m.status || m.answer}
+                <div>{m.sources?.map((s,j)=><small key={j}><FileText size={14}/>{m.links?.[j] ? <a target="_blank" rel="noreferrer" href={'/api/files/'+(m.sourceTopics?.[j]||m.topic)+'/'+m.links[j]}>{s}</a> : s}</small>)}</div>
               </div>)}
             {pending && <LoaderCircle className="spin"/>}<div ref={end}/>
           </section>}
@@ -160,7 +220,8 @@ function Workspace({user,topics,demo,logout}) {
                 {topics.map(t=><option key={t.id} value={t.id}>{t.title}</option>)}
               </select>
             </label>
-            <button className="primary" disabled={pending || !question.trim()} aria-label="Send"><ArrowUp/></button>
+            {pending?<button type="button" className="primary" aria-label="Stop generation" onClick={()=>abort.current?.abort()}><Square size={16}/></button>:
+            <button className="primary" disabled={!question.trim()} aria-label="Send"><ArrowUp/></button>}
           </div>
         </form>
         {!messages.length && <section className="examples">

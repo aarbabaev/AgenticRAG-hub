@@ -69,7 +69,17 @@ Hub serves the React build and handles the session. Each request resolves an emp
 | hr | 5213 | How do I request annual leave? | Internal procedures |
 | bank-zpb | 5214 | What projects are active at ZhopPromBank? | Client project briefs |
 
-Each topic runs a separate Specialist instance. Offline routing matches configured phrases and asks for clarification on ambiguity. The specialist retrieves up to three top-scoring sources by keyword. Without a model it returns extracts. With AI enabled it sends those extracts and the question to the configured deployment. The service attaches titles from retrieval. Conversations are displayed locally and questions are processed independently. Uploaded sources use a separate per-topic vector index described below. There is no multi-step planner.
+Each topic runs a separate Specialist instance. The Hub builds a bounded plan of up to six unique topics from the accessible catalog. It uses named banks and configured phrases first and asks the model for a list of IDs when no rule matches. Independent retrieval runs concurrently. For a project lead and manager lookup, Hub extracts the lead name from a structured bank result before querying People. The local Hub model synthesizes one answer from the returned passages. Each citation retains its source topic. Selecting a topic explicitly confines the request to that topic.
+
+Try **Who is responsible for the Aurora project at Cedar Bank, who is their manager, and what is the client escalation policy?** Then ask **What is the email of that project lead?**
+
+## Chats and monitoring
+
+The browser streams newline-delimited JSON from POST /api/ask with stream and save enabled. The API also accepts non-streaming calls. Supply chatId to continue an existing conversation. Inference uses the last four turns to rewrite follow-ups. Conversations are capped at 80 turns. Stop cancels the current request. The server persists completed answers in the hub-data volume. Select an item under Recent chats to reopen it or use the trash icon to delete it. Switching topics starts a separate chat.
+
+Admin panel → Monitoring shows requests, errors, denials, P95 latency, topic counts, recent audit events and live GPU readings. The dashboard samples the latest 10,000 events in 24 hours. The NVIDIA utility capability requires Docker Desktop GPU support on this workstation. Settings for workspace storage and the 30-day retention window are in Hub/appsettings files.
+
+See [security review and validation](docs/Validation.md) for limitations and reproducible tests.
 
 ## Indexed files and citations
 

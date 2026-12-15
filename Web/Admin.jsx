@@ -1,3 +1,4 @@
+import Monitor from './Monitor.jsx'
 import React, {useEffect, useRef, useState} from 'react'
 import {X, ShieldCheck, Plus} from 'lucide-react'
 import './admin.css'
@@ -51,12 +52,13 @@ export default function Admin({request, close}) {
   }
   return <dialog ref={ref} className="admin" onCancel={e=>{if(busy)e.preventDefault()}} onClose={()=>close(changed.current)}>
     <header><strong><ShieldCheck/>Admin panel</strong><button aria-label="Close" disabled={busy} onClick={()=>ref.current.close()}><X/></button></header>
-    <div className="tabs">{['Access','Employees','Banks','Documents'].map(t=>
+    <div className="tabs">{['Access','Employees','Banks','Documents','Monitoring'].map(t=>
       <button key={t} aria-pressed={t===tab} disabled={busy} onClick={()=>{select(t);warn('');notify('')}}>{t}</button>)}</div>
     {error && <p role="alert">{error}</p>}
     {busy && <p role="status">Processing…</p>}
     {message && <p role="status">{message}</p>}
     <fieldset disabled={busy} key={tab}>
+    {tab==='Monitoring' && <Monitor request={request}/>}
     {tab==='Access' && user && <>
       <label>Employee<select value={user.id} onChange={e=>{choose(Number(e.target.value));notify('');warn('')}}>
         {users.map(u=><option key={u.id} value={u.id}>{u.name} · {u.email}</option>)}</select></label>
@@ -91,7 +93,7 @@ export default function Admin({request, close}) {
     </>}
     {tab==='Documents' && <Sources topics={visible} {...{save,request,warn,notify}}/>}
     </fieldset>
-    {changed.current && <small>Closing the panel refreshes the workspace and clears the current chat.</small>}
+    {changed.current && <small>Closing the panel refreshes the workspace. Saved chats remain in your history.</small>}
   </dialog>
 }
 

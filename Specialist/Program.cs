@@ -109,9 +109,14 @@ app.MapPost("/ask", async (AskRequest request, CancellationToken ct) =>
             // A generic word such as "client" or the bank name alone is weak evidence.
             var terms = Regex.Matches(request.Question.ToLowerInvariant(), @"[\p{L}\d]+")
                 .Select(m => m.Value).Distinct().ToArray();
-            bool Relevant(Document doc) => doc.Keywords.Count(k => terms.Any(term =>
-                term.Equals(k, StringComparison.OrdinalIgnoreCase) ||
-                (k.Length >= 4 && term.StartsWith(k, StringComparison.OrdinalIgnoreCase)))) >= 2;
+            bool Relevant(Document doc)
+            {
+                var matches = doc.Keywords.Where(k => terms.Any(term =>
+                    term.Equals(k, StringComparison.OrdinalIgnoreCase) ||
+                    (k.Length >= 4 && term.StartsWith(k, StringComparison.OrdinalIgnoreCase)))).ToArray();
+                return matches.Length >= 2 || matches.Any(k => k.Length >= 4 && k is not
+                    ("client" or "customer" or "meeting" or "project" or "zhopprombank" or "leave" or "annual" or "escalat"));
+            }
             var strong = hits.Where(Relevant).ToArray();
             hits = strong.Length > 0 && strong.Any(h => terms.Count(t =>
                 h.Title.Contains(t, StringComparison.OrdinalIgnoreCase) && t.Length >= 4) >= 2)
@@ -119,6 +124,8 @@ app.MapPost("/ask", async (AskRequest request, CancellationToken ct) =>
                 : uploads.Concat(strong).Take(6).ToArray();
         }
     }
+    if(request.RetrieveOnly)
+        return Results.Ok(hits.Select(d=>new {d.Title,d.Text,d.Link}));
     if (hits.Length == 0)
         return Results.Ok(new { topic, answer = "No matching sources found. Please refine your question.", sources = Array.Empty<string>() });
 
@@ -157,5 +164,5 @@ static Document[] Search(IEnumerable<Document> data, string question, bool isPer
 
 internal record Edit(string Action, Document? Document);
 internal record Access(string Subject);
-internal record AskRequest(string Question);
+internal record AskRequest(string Question, bool RetrieveOnly = false);
 internal record Document(string Title, string Text, string[] Keywords, string? Link = null);
