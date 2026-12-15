@@ -94,21 +94,30 @@ api.AddEndpointFilter(async (context, next) =>
     if (string.IsNullOrEmpty(subject) || (!demo && !Guid.TryParse(subject, out _)))
         return Error(403, "An employee identity is required.");
     using var client = CreateClient(directory, http.RequestServices.GetRequiredService<IHttpClientFactory>());
-    string[] grants;
+    AccessState access;
     try
     {
         using var result = await client.PostAsJsonAsync("/access", new { subject }, http.RequestAborted);
         result.EnsureSuccessStatusCode();
-        grants = await result.Content.ReadFromJsonAsync<string[]>(http.RequestAborted) ?? [];
+        access = await result.Content.ReadFromJsonAsync<AccessState>(http.RequestAborted) ?? throw new InvalidDataException();
     }
     catch (Exception) when (!http.RequestAborted.IsCancellationRequested)
     {
         return Error(503, "Cannot verify permissions.");
     }
-    http.Items["topics"] = topics.Where(t => grants.Contains(t.Id)).ToArray();
+    var catalog = topics.Where(t => !t.Slot || access.Banks.ContainsKey(t.Id)).Select(t =>
+    {
+        if (!t.Slot) return t;
+        var name = access.Banks[t.Id];
+        return t with { Title = name, Example = $"What projects are active at {name}?", Keywords = name };
+    }).ToArray();
+    http.Items["topics"] = catalog.Where(t => access.Grants.Contains(t.Id)).ToArray();
+    http.Items["catalog"] = catalog;
+    http.Items["admin"] = access.Admin;
     return await next(context);
 });
-api.MapGet("/me", (ClaimsPrincipal user) => new {
+api.MapGet("/me", (ClaimsPrincipal user, HttpContext ctx) => new {
+    admin = ctx.Items["admin"],
     name = user.Identity?.Name, email = user.FindFirstValue("preferred_username") ?? user.FindFirstValue(ClaimTypes.Email)
 });
 api.MapGet("/topics", (HttpContext ctx) => Available(ctx).Select(t => new { t.Id, t.Title, t.Example }));
@@ -134,7 +143,7 @@ api.MapPost("/ask", async (Ask ask, HttpContext ctx, IHttpClientFactory factory,
         catch (Exception) when (!ct.IsCancellationRequested) { return Error(503, "Router unavailable."); }
         if (id is null)
         {
-            var matches = topics.Where(t => t.Keywords.Split('|', StringSplitOptions.RemoveEmptyEntries)
+            var matches = allowed.Where(t => t.Keywords.Split('|', StringSplitOptions.RemoveEmptyEntries)
                 .Any(k => question.Contains(k, StringComparison.OrdinalIgnoreCase))).ToArray();
             if (matches.Length == 1) id = matches[0].Id;
         }
@@ -142,7 +151,57 @@ api.MapPost("/ask", async (Ask ask, HttpContext ctx, IHttpClientFactory factory,
     }
     return await Forward(allowed.SingleOrDefault(t => t.Id == id), question, factory, ct);
 });
+var admin = api.MapGroup("/admin");
+admin.AddEndpointFilter(async (context, next) =>
+{
+    if (context.HttpContext.Items["admin"] is not true) return Error(403, "Administrator access required.");
+    return await next(context);
+});
+admin.MapGet("/catalog", (HttpContext ctx) =>
+{
+    var active = (Topic[])ctx.Items["catalog"]!;
+    return new {
+        topics = active.Select(t => new { t.Id, t.Title }),
+        slots = topics.ExceptBy(active.Select(t => t.Id), t => t.Id).Select(t => t.Id)
+    };
+});
+admin.MapGet("/users", (IHttpClientFactory factory, CancellationToken ct) =>
+    Manage(directory, null, factory, ct));
+admin.MapPost("/users", (JsonElement body, HttpContext ctx, IHttpClientFactory factory, CancellationToken ct) =>
+{
+    var catalog = (Topic[])ctx.Items["catalog"]!;
+    if (body.ValueKind != JsonValueKind.Object || !body.TryGetProperty("action", out var action) ||
+        action.ValueKind != JsonValueKind.String) return Task.FromResult(Error(400,"Invalid action."));
+    var request = body.Deserialize<AdminChange>(JsonSerializerOptions.Web);
+    if (request == null || request.Action != action.GetString()) return Task.FromResult(Error(400,"Invalid action."));
+    if (request.Action == "grant" && !catalog.Any(t => t.Id == request.Topic))
+        return Task.FromResult(Error(400,"Unknown topic."));
+    if (request.Action == "bank" && (!topics.Any(t => t.Id == request.Topic && t.Slot)
+        || catalog.Any(t => t.Id == request.Topic || t.Title.Equals(request.Title?.Trim(), StringComparison.OrdinalIgnoreCase))
+        || request.Title?.Contains('|') == true))
+        return Task.FromResult(Error(400,"Select a free service and a unique bank name."));
+    return Manage(directory, body, factory, ct);
+});
+admin.MapGet("/documents/{id}", (string id, HttpContext ctx, IHttpClientFactory factory, CancellationToken ct) =>
+    Manage(Available(ctx).SingleOrDefault(t => t.Id == id && id != "people"), null, factory, ct));
+admin.MapPost("/documents/{id}", (string id, JsonElement body, HttpContext ctx, IHttpClientFactory factory, CancellationToken ct) =>
+    Manage(Available(ctx).SingleOrDefault(t => t.Id == id && id != "people"), body, factory, ct));
 app.Run();
+
+static async Task<IResult> Manage(Topic? target, JsonElement? body, IHttpClientFactory factory, CancellationToken ct)
+{
+    if (target == null) return Error(403, "Topic unavailable.");
+    using var client = CreateClient(target, factory);
+    try
+    {
+        using var result = body == null ? await client.GetAsync("/admin", ct)
+            : await client.PostAsJsonAsync("/admin", body, ct);
+        if (result.IsSuccessStatusCode || (int)result.StatusCode is 400 or 409)
+            return Results.Json(await result.Content.ReadFromJsonAsync<JsonElement>(ct), statusCode: (int)result.StatusCode);
+    }
+    catch (Exception) when (!ct.IsCancellationRequested) { }
+    return Error(503, "Management service unavailable.");
+}
 
 static IResult Error(int code, string error) => Results.Json(new { error }, statusCode: code);
 
@@ -170,4 +229,6 @@ static async Task<IResult> Forward(Topic? topic, string? question, IHttpClientFa
 }
 
 record Ask(string? Question, string? Topic);
-record Topic(string Id, string Title, string Example, string Keywords, string Url, string Key);
+record Topic(string Id, string Title, string Example, string Keywords, string Url, string Key, bool Slot = false);
+record AccessState(bool Admin, Dictionary<string,string> Banks, string[] Grants);
+record AdminChange(string Action, string? Topic, string? Title);

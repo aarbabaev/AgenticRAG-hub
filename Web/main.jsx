@@ -1,3 +1,4 @@
+import Admin from './Admin.jsx'
 import React, {useEffect, useRef, useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {ArrowUp, ArrowUpRight, BookOpen, CalendarDays, ChevronDown, FileText, Landmark, Layers, LoaderCircle, LogOut, Menu, Plus, ShieldCheck, Sparkles, Users, X} from 'lucide-react'
@@ -71,6 +72,7 @@ function App() {
 function Workspace({user,topics,demo,logout}) {
   const [topic,choose] = useState('')
   const [open,toggle] = useState(false)
+  const [admin,manage] = useState(false)
   const [library,show] = useState(false)
   const [question,edit] = useState('')
   const [messages,update] = useState([])
@@ -107,6 +109,7 @@ function Workspace({user,topics,demo,logout}) {
       <div className="brand"><span><Layers size={22}/></span> AI Hub</div>
       <button className="primary" disabled={pending} onClick={()=>start('')}><Plus/>New chat</button>
       <button className="nav" onClick={()=>{toggle(false);show(true)}}><BookOpen size={19}/>Documents</button>
+      {user.admin && <button className="nav" disabled={pending} onClick={()=>{toggle(false);manage(true)}}><ShieldCheck size={19}/>Admin panel</button>}
       <small>Topics</small>
       <nav>
         {[{id:'',title:'All topics'},...topics].map(t=>
@@ -158,6 +161,7 @@ function Workspace({user,topics,demo,logout}) {
         <small>Check important details against the original sources.</small>
       </main>
     </article>
+    {admin && <Admin request={request} close={changed=>changed ? location.reload() : manage(false)}/>}
     {library && <Library topics={topics} initial={topic} close={()=>show(false)}/>}
   </div>
 }

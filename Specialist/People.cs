@@ -1,6 +1,6 @@
 using Microsoft.Data.Sqlite;
 
-internal sealed class People(string connectionString)
+internal sealed partial class People(string connectionString)
 {
     private SqliteConnection Open()
     {
@@ -108,4 +108,3 @@ internal sealed class People(string connectionString)
         }
     }
 }
-

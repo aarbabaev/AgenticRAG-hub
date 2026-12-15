@@ -18,16 +18,20 @@ var expected = Encoding.UTF8.GetBytes(demo ? "demo-key" : key!);
 
 People? people = null;
 Document[] documents = [];
+var store = Path.Combine(config["DocumentStore"]!, topic + ".json");
 if (topic == "people")
 {
     people = new People(config.GetConnectionString("People")
         ?? throw new InvalidOperationException("Missing ConnectionStrings:People"));
     people.Initialize(builder.Environment.IsDevelopment());
+    people.InitializeAdmin(builder.Environment.IsDevelopment());
 }
 else
 {
     var path = Path.Combine(builder.Environment.ContentRootPath, "Documents", $"{topic}.json");
-    documents = JsonSerializer.Deserialize<Document[]>(File.ReadAllText(path), JsonSerializerOptions.Web)
+    if (File.Exists(store)) path = store;
+    documents = !File.Exists(path) && topic.StartsWith("bank-") ? [] :
+        JsonSerializer.Deserialize<Document[]>(File.ReadAllText(path), JsonSerializerOptions.Web)
         ?? throw new InvalidOperationException($"Missing documents for {topic}");
 }
 
@@ -50,7 +54,39 @@ app.Use(async (context, next) =>
 
 app.MapGet("/health", () => Results.Ok(new { topic }));
 if (people != null)
-    app.MapPost("/access", (Access request) => people.Grants(request.Subject));
+{
+    app.MapPost("/access", (Access request) => people.AccessFor(request.Subject));
+    app.MapGet("/admin", () => people.Employees());
+    app.MapPost("/admin", (Change request) => people.Change(request));
+}
+else
+{
+    var gate = new object();
+    app.MapGet("/admin", () => documents);
+    app.MapPost("/admin", (Edit edit) =>
+    {
+        var doc = edit.Document;
+        if (doc == null || string.IsNullOrWhiteSpace(doc.Title) || doc.Title.Length > 120 ||
+            string.IsNullOrWhiteSpace(doc.Text) || doc.Text.Length > 12000 ||
+            doc.Keywords is not { Length: > 0 and <= 40 } ||
+            doc.Keywords.Any(k => string.IsNullOrWhiteSpace(k) || k.Length > 80))
+            return Results.BadRequest(new { error = "Check title, text and search keywords." });
+        lock (gate)
+        {
+            var next = documents.ToList();
+            int index = next.FindIndex(d => d.Title == doc.Title);
+            if (edit.Action == "add" && index < 0) next.Add(doc);
+            else if (edit.Action == "update" && index >= 0) next[index] = doc;
+            else if (edit.Action == "remove" && index >= 0) next.RemoveAt(index);
+            else return Results.Conflict(new { error = "Title already exists or source is missing." });
+            Directory.CreateDirectory(Path.GetDirectoryName(store)!);
+            File.WriteAllText(store + ".tmp", JsonSerializer.Serialize(next, JsonSerializerOptions.Web));
+            File.Move(store + ".tmp", store, true);
+            Volatile.Write(ref documents, next.ToArray());
+            return Results.Ok(new { saved = true });
+        }
+    });
+}
 app.MapGet("/documents", () => documents.Select(d => new { d.Title, d.Text }));
 app.MapPost("/ask", async (AskRequest request, CancellationToken ct) =>
 {
@@ -93,6 +129,7 @@ static Document[] Search(IEnumerable<Document> data, string question, bool isPer
     return scored.Where(x => x.Score == scored[0].Score).Select(x => x.Document).ToArray();
 }
 
+internal record Edit(string Action, Document? Document);
 internal record Access(string Subject);
 internal record AskRequest(string Question);
 internal record Document(string Title, string Text, string[] Keywords);

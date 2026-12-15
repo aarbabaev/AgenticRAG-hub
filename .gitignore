@@ -3,6 +3,7 @@
 **/node_modules/
 Hub/wwwroot/
 *.db*
+.local/
 *.sqlite*
 *.log
 .env*
@@ -11,4 +12,3 @@ Hub/wwwroot/
 appsettings.Local.json
 *.pfx
 *.pem
-

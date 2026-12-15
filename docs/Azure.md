@@ -2,7 +2,7 @@
 
 ## Hosting and identity
 
-Use a single environment in a region approved by the data owner. East US below is a pricing example only. Host Hub and the compiled React assets together on Azure Container Apps. Give Hub the only external ingress. Use private ingress for four independently scaled Specialist apps. Keep the directory available during traffic because every protected request checks permissions. Use one managed PostgreSQL Flexible Server for directory and permissions before adding replicas. SQLite is for the local prototype. The PostgreSQL provider and migration are tracked in #16.
+Use a single environment in a region approved by the data owner. UAE North is the provisional pilot region pending confirmation. East US below is a pricing example only. Unused bank slots should scale to zero. Host Hub and the compiled React assets together on Azure Container Apps. Give Hub the only external ingress. Use private ingress for four active Specialist apps and optional preconfigured bank slots. Keep the directory available during traffic because every protected request checks permissions. Use one managed PostgreSQL Flexible Server for directory and permissions before adding replicas. SQLite is for the local prototype. The PostgreSQL provider and migration are tracked in #16.
 
 1. Register a single-tenant confidential web application in Microsoft Entra ID with HTTPS redirect path /signin-oidc. Set Entra:TenantId, Entra:ClientId, Entra:ClientSecret, AllowedHosts and Urls. Run outside Development. Set up trusted proxy forwarding for HTTPS and shared, protected ASP.NET Data Protection keys before running multiple Hub replicas. Logout currently clears only the local session.
 2. Map the tenant object ID (oid) to an employee in Identities and grant explicit topic IDs. Disable synthetic seeding and replace sample data before any real deployment. Never infer access from an email or reporting line.
@@ -28,4 +28,3 @@ Model benchmark uses GPT-4.1 mini Global Standard meters at $0.40 per million in
 Active compute example before free grants: 730 × 3,600 × (0.25 × $0.000024 + 0.5 × $0.000003) = $19.71 per continuously active replica. Five continuously active replicas would cost $98.55 for compute alone. Cold starts affect the scale-to-zero option. Actual billing depends on active and idle seconds and shared subscription grants.
 
 Excludes private networking appliances, high availability, paid identity licenses, document extraction, embeddings, dedicated search, staging, egress and support. Reprice with the [Azure calculator](https://azure.microsoft.com/en-us/pricing/calculator/) after choosing a region, model and availability target. No resources are provisioned by this repository.
-

@@ -7,10 +7,12 @@ const config = JSON.parse(readFileSync('Hub/appsettings.json', 'utf8'))
 const base = config.Urls
 const children = []
 const testing = process.argv.includes('--test')
-function launch(project, ...args) {
+const secret = crypto.randomUUID()
+const hubKeys = Object.fromEntries(config.Topics.map((_,i)=>['Topics__'+i+'__Key',secret+i]))
+function launch(project, settings, ...args) {
   const proc = spawn('dotnet', ['bin/Debug/net10.0/'+project+'.dll', ...args], {
     cwd: project, windowsHide: true, stdio: 'inherit',
-    env: {...process.env, DOTNET_ENVIRONMENT:'Development', ASPNETCORE_ENVIRONMENT:'Development'}
+    env: {...process.env, ...settings, DOTNET_ENVIRONMENT:'Development', ASPNETCORE_ENVIRONMENT:'Development'}
   })
   children.push(proc)
   proc.once('exit', code => { if (!proc.killed) process.exit(code || 1) })
@@ -19,11 +21,12 @@ process.on('exit', () => children.forEach(p => p.kill()))
 process.on('SIGINT', () => process.exit(0))
 process.on('SIGTERM', () => process.exit(0))
 const testDb = 'test-'+process.pid+'.db'
-for (const t of config.Topics) {
+for (const [index,t] of config.Topics.entries()) {
   const extra = testing && t.Id==='people' ? ['--ConnectionStrings:People','Data Source='+testDb] : []
-  launch('Specialist','--Topic',t.Id,'--urls',t.Url,...extra)
+  if(testing) extra.push('--DocumentStore','.local/'+testDb)
+  launch('Specialist',{ServiceKey:secret+index},'--Topic',t.Id,'--urls',t.Url,...extra)
 }
-launch('Hub')
+launch('Hub',hubKeys)
 await Promise.all([base,...config.Topics.map(t=>t.Url)].map(async url => {
   for (let i=0;i<100;i++) {
     try { if ((await fetch(url+'/health')).ok) return } catch {}
@@ -39,7 +42,7 @@ if (testing) {
       method:body?'POST':'GET', headers:{cookie,'Content-Type':'application/json'},
       body:JSON.stringify(body)
     })
-    assert.equal(response.status,status,path)
+    assert.equal(response.status,status,response.status===status?path:path+await response.text())
     cookie = response.headers.get('set-cookie')?.split(';')[0] ?? cookie
     return response
   }
@@ -59,10 +62,34 @@ if (testing) {
   await call('/api/ask',422,{question:'Weather?'})
   await call('/api/ask',400,{question:'  '})
   assert.equal((await fetch(config.Topics[0].Url+'/documents')).status,401)
+  const admin = '/api/admin'
+  assert.ok((await (await call('/api/me')).json()).admin)
+  await call(admin+'/users',200,{action:'create',firstName:'Ava',lastName:'Smith',email:'ava@example.com',jobTitle:'Analyst',managerId:2})
+  const ava = (await (await call(admin+'/users')).json()).find(u=>u.email==='ava@example.com')
+  assert.deepEqual(ava.grants,[])
+  await call(admin+'/users',200,{action:'link',id:ava.id,subject:crypto.randomUUID()})
+  await call(admin+'/users',400,{action:'bank',topic:'people',title:'Invalid'})
+  await call(admin+'/users',200,{action:'bank',topic:'bank-01',title:'North Bank'})
+  const path = admin+'/documents/bank-01'
+  await call(path,403)
+  await call(admin+'/users',200,{action:'grant',id:2,topic:'bank-01',allow:true})
+  const document = {title:'North Bank launch',text:'Pilot in May',keywords:['north']}
+  await call(path,200,{action:'add',document})
+  const ask = async()=> (await call('/api/ask',200,{question:'North Bank projects?'})).json()
+  assert.equal((await ask()).answer,document.text)
+  document.text = 'Rescheduled to June'
+  await call(path,200,{action:'update',document})
+  assert.equal((await ask()).answer,document.text)
+  await call(path,200,{action:'remove',document})
+  assert.deepEqual((await ask()).sources,[])
   await call('/logout',200,{})
   await call('/api/me',401)
   await call('/demo?profile=ivan',200,{})
   assert.deepEqual((await (await call('/api/topics')).json()).map(t=>t.id),['people','hr'])
+  await call(admin+'/users',403)
+  await call(admin+'/users',403,{action:'grant',id:5,topic:'bank-01',allow:true})
+  await call(admin+'/documents/hr',403)
+  await call('/api/documents/bank-01',403)
   await call('/api/documents/bank-zpb',403)
   await call('/api/ask',403,{topic:'bank-zpb',question:'Projects?'})
   await call('/api/ask',422,{question:'Projects at ZhopPromBank?'})

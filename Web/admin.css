@@ -1,0 +1,17 @@
+.admin{max-height:90dvh;overflow:auto;text-align:left}
+.admin fieldset{padding:0;border:0;min-width:0;margin:16px 0}
+.admin .tabs{display:flex;gap:4px;border-bottom:var(--border);padding:16px 0 8px;flex-wrap:wrap}
+.admin .tabs button[aria-pressed=true]{background:#e8edff;color:var(--blue)}
+.admin form{margin-top:18px;background:#f8faff;box-shadow:none;width:100%}
+.admin h3{font-size:16px;margin:18px 0 10px}
+.admin form h3{margin:0 0 14px}
+.admin label{display:block;color:#425478;margin-bottom:12px}
+.admin label:focus-within{outline:none}
+.admin input,.admin select,.admin textarea{display:block;position:static;opacity:1;width:100%;background:white;color:#17264a;font:inherit;font-size:14px;font-weight:500;padding:10px;margin:5px 0 0;border:var(--border);border-radius:9px}
+.admin input:focus,.admin select:focus,.admin textarea:focus{outline:2px solid var(--blue)}
+.admin .permission{display:flex;align-items:center;justify-content:space-between;border-top:var(--border);margin:0;padding:12px 4px;font-size:15px}
+.admin .permission input{width:19px;height:19px;accent-color:var(--blue);margin:0}
+.admin form small{margin-top:12px}
+.admin p{margin:10px 0}
+.admin [role=status]{color:#116c53}
+.admin [role=alert],.admin .danger{color:#a8223d}
