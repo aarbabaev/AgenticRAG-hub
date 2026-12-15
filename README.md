@@ -1,8 +1,20 @@
-# AgenticRAG-hub
+# Arm.AI Hub
 
 An internal knowledge assistant with English sample content. All policies, people and bank projects are fictional. This is a local prototype, unsuitable for confidential data.
 
 [Delivery board](https://github.com/users/aarbabaev/projects/4/views/2) · [Agent profiles and skills](AGENTS.md) · [Previous Azure concept](docs/Azure.md)
+
+![Arm.AI Hub workspace with the five seeded topics](docs/images/workspace.png)
+
+## Documentation
+
+| Start here | What you will find |
+| --- | --- |
+| [User and admin guide](docs/Guide.md) | Screenshots, login, chat search, feedback, permissions and document publishing |
+| [Architecture](docs/Architecture.md) | All runtime services, Keycloak, model selection and an end-to-end Aurora request |
+| [Data sources and retrieval](docs/Data.md) | SQLite relationships, original files, indexing, ranking, citations and retention |
+| [Operations and API](docs/Operations.md) | Startup, configuration, endpoints, adding a bank and troubleshooting |
+| [Security review and tests](docs/Validation.md) | Tested controls, evaluation results and remaining risks |
 
 ## Local hosting on Windows
 
@@ -16,11 +28,11 @@ ollama list
 ./start-local.ps1 up
 ```
 
-Open [AI Hub](http://127.0.0.1:5210) and select **Sign in with Keycloak**. Use the generated credentials in `%LOCALAPPDATA%\AgenticRAG-hub\accounts.txt`. Anna (username `anna`) manages the hub. Ivan (`ivan`) has People and HR. Keycloak administration uses a separate master realm account at http://127.0.0.1:5216/admin/. For a new employee create a user in the hub realm, then link the Keycloak user UUID under Access.
+Open [Arm.AI Hub](http://127.0.0.1:5210) and select **Sign in with Keycloak**. Use the generated credentials in `%LOCALAPPDATA%\AgenticRAG-hub\accounts.txt`. Anna (username `anna`) manages the hub. Ivan (`ivan`) has People and HR. Keycloak administration uses a separate master realm account at http://127.0.0.1:5216/admin/. For a new employee create a user in the hub realm, then link the Keycloak user UUID under Access.
 
 Only Hub and Keycloak publish loopback ports. The five specialist containers use private Compose DNS. Ollama is reached through host.docker.internal. The two appsettings.Local.json files select the model and provider. The launcher generates independent service credentials and the OIDC client secret outside the checkout. Protect the local state directory, which contains plaintext bootstrap passwords. Do not use these HTTP development settings on a shared network.
 
-Use `./start-local.ps1 status`, `./start-local.ps1 restart` and `./start-local.ps1 down`. Run `up` after code or configuration changes. Docker named volumes retain the SQLite directory, source edits and Keycloak data across restarts and shutdowns. Preserve those volumes and the local state directory together. Avoid removing volumes. Keep Docker Desktop and Ollama running for inference. A cold model may take longer to answer.
+Use `./start-local.ps1 status`, `./start-local.ps1 restart` and `./start-local.ps1 down`. Run `up` after code or configuration changes. Docker named volumes retain chats, ratings, the SQLite directory, source edits and Keycloak data across restarts and shutdowns. Preserve those volumes and the local state directory together. Avoid removing volumes. Keep Docker Desktop and Ollama running for inference. A cold model may take longer to answer.
 
 ## Standalone development and CI
 
@@ -54,7 +66,8 @@ flowchart LR
   Router --> HR[HR procedures]
   Router --> Bank[ZhopPromBank]
   Router -.-> AI[Local Ollama]
-  People -.-> AI
+  Router --> Cedar[Cedar Bank]
+  Cedar -.-> AI
   HR -.-> AI
   Policy -.-> AI
   Bank -.-> AI
@@ -68,6 +81,7 @@ Hub serves the React build and handles the session. Each request resolves an emp
 | policy | 5212 | What are the policies for working with clients? | Client engagement and compliance documents |
 | hr | 5213 | How do I request annual leave? | Internal procedures |
 | bank-zpb | 5214 | What projects are active at ZhopPromBank? | Client project briefs |
+| bank-01 | 5215 | When does Aurora launch at Cedar Bank? | Reserved until assigned. The sample loader binds Cedar Bank |
 
 Each topic runs a separate Specialist instance. The Hub builds a bounded plan of up to six unique topics from the accessible catalog. It uses named banks and configured phrases first and asks the model for a list of IDs when no rule matches. Independent retrieval runs concurrently. For a project lead and manager lookup, Hub extracts the lead name from a structured bank result before querying People. The local Hub model synthesizes one answer from the returned passages. Each citation retains its source topic. Selecting a topic explicitly confines the request to that topic.
 
@@ -128,9 +142,9 @@ DELETE FROM TopicGrants WHERE EmployeeId = 5 AND TopicId = 'policy';
 Sign in as Anna Volkova in the local demo. Ivan Petrov has no admin rights. The Administrators table maps a trusted identity subject to admin privileges. An enabled identity is required. Bootstrap a real administrator separately through a trusted database migration. The panel cannot grant the administrator role. An administrator can assign topic access to themselves, so restrict this role to trusted staff.
 
 - **Employees** creates an employee with an optional manager. Create the Keycloak account separately.
-- **Access** links an unlinked employee to an existing SSO user UUID and grants or revokes topics immediately. Closing the panel after edits refreshes the catalog and clears the current conversation.
-- **Banks** binds a unique bank name to an unused service slot. Each slot is dedicated to one bank. The demo has one spare instance, bank-01 on port 5215. No access is granted automatically. Assign permissions under Access.
-- **Documents** manages plain text and comma-separated keywords within granted document topics. Titles identify sources. Publishing replaces the local per-topic snapshot atomically. Edited snapshots under Specialist/.local/documents take precedence over seed files. Use the Indexed files section for PDF, DOCX and XLSX.
+- **Access** links an unlinked employee to an existing SSO user UUID and grants or revokes topics immediately. Closing the panel after edits refreshes the workspace. Saved conversations remain subject to current permissions.
+- **Banks** binds a unique bank name to an unused service slot. Each slot is dedicated to one bank. A clean install has one spare instance, bank-01. The fixtures assign it to Cedar Bank. No access is granted automatically. Assign permissions under Access.
+- **Documents** manages plain text and comma-separated keywords within granted document topics. Titles identify sources. Publishing replaces the local per-topic snapshot atomically. Edited snapshots under /data/documents in Compose or Specialist/.local/documents in standalone mode take precedence over seed files. Use the Indexed files section for PDF, DOCX and XLSX.
 
 To provision more capacity, add a Topics entry matching bank-01 in Hub/appsettings.json with a unique ID and URL. Keep Slot true and include the empty metadata fields. Restart the demo launcher. For Compose add the service, data volume, corresponding Local URL and a unique service key to both the launcher and the local environment file. Use one writer per store until a transactional shared storage provider is available. Never reassign a used slot or ship real client data in an image.
 
