@@ -21,12 +21,19 @@ Document[] documents = [];
 var store = Path.Combine(config["DocumentStore"]!, topic + ".json");
 if (topic == "people")
 {
-    people = new People(config.GetConnectionString("People")
-        ?? throw new InvalidOperationException("Missing ConnectionStrings:People"));
-    people.Initialize(builder.Environment.IsDevelopment());
-    people.InitializeAdmin(builder.Environment.IsDevelopment());
-    if (builder.Environment.IsEnvironment("Local"))
-        people.InitializeLocal(config["LocalSSO:AdminId"]!, config["LocalSSO:ReaderId"]!);
+    var source = config.GetConnectionString("People")
+        ?? throw new InvalidOperationException("Missing ConnectionStrings:People");
+    if (config.GetConnectionString("Directory") is { } target)
+    {
+        people = DirectoryMigration.Open(source, target, config);
+    }
+    else
+    {
+        people = new People(source);
+        people.Initialize(builder.Environment.IsDevelopment());
+        people.InitializeAdmin(builder.Environment.IsDevelopment());
+        if (builder.Environment.IsEnvironment("PublicDemo")) people.InitializeGuest();
+    }
 }
 else
 {
@@ -115,7 +122,7 @@ app.MapPost("/ask", async (AskRequest request, CancellationToken ct) =>
                     term.Equals(k, StringComparison.OrdinalIgnoreCase) ||
                     (k.Length >= 4 && term.StartsWith(k, StringComparison.OrdinalIgnoreCase)))).ToArray();
                 return matches.Length >= 2 || matches.Any(k => k.Length >= 4 && k is not
-                    ("client" or "customer" or "meeting" or "project" or "zhopprombank" or "leave" or "annual" or "escalat"));
+                    ("client" or "customer" or "meeting" or "project" or "armoney" or "leave" or "annual" or "escalat"));
             }
             var strong = hits.Where(Relevant).ToArray();
             hits = strong.Length > 0 && strong.Any(h => terms.Count(t =>

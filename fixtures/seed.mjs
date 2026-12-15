@@ -58,7 +58,7 @@ try {
    for(const [topic,question,expected,locator] of [
      ['hr','What is the home office equipment reimbursement cap?',/1,?750/,'Page 2'],
      ['policy','How early should I request an interpreter for a client workshop?',/seven|7/i,'Paragraph'],
-     ['bank-zpb','When is the Aurora launch date at ZhopPromBank?',/2027-03-18|March 18|18 March/i,'Milestones'],
+     ['bank-zpb','When is the Aurora launch date at ArMoney Bank?',/2027-03-18|March 18|18 March/i,'Milestones'],
      ['bank-01','When is the Aurora launch date at Cedar Bank?',/2027-06-22|June 22|22 June/i,'Milestones']
    ]){
      const result=await (await call('ask',{question,topic})).json()

@@ -2,7 +2,9 @@ using Microsoft.Data.Sqlite;
 using System.Text.Json;
 using System.Diagnostics;
 
-record Reply(string Topic, string[] Topics, string Answer, string[] Sources, string?[] Links, string[] SourceTopics, string? ChatId);
+record Reply(string Topic, string[] Topics, string Answer, string[] Sources, string?[] Links, string[] SourceTopics, string? ChatId,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    TraceHop[]? Trace = null);
 record Turn(string Question, Reply Result);
 record AuditRow(long Time, string Actor, string Action, string Scope, int Status, long Ms);
 

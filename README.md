@@ -1,5 +1,11 @@
 # Arm.AI Hub
 
+Founded by [Arman](https://github.com/aarbabaev).
+
+[Open the public demo](https://arm.ai-hub.aarbabaev.dev/) · [Guest login](https://auth.arm.ai-hub.aarbabaev.dev/) · [Deployment and isolation](docs/PublicDemo.md) · [Domain roadmap](docs/Roadmap.md)
+
+The shared demo login is **guest** with password **TryArmAI**. Each browser session has its own chat history. Use fictional data only. The internal Keycloak environment stays on loopback. Run `./start-guest.ps1 up` to enable the separate local preview at http://127.0.0.1:5218.
+
 An internal knowledge assistant with English sample content. All policies, people and bank projects are fictional. This is a local prototype, unsuitable for confidential data.
 
 [Delivery board](https://github.com/users/aarbabaev/projects/4/views/2) · [Agent profiles and skills](AGENTS.md) · [Previous Azure concept](docs/Azure.md)
@@ -12,7 +18,7 @@ An internal knowledge assistant with English sample content. All policies, peopl
 | --- | --- |
 | [User and admin guide](docs/Guide.md) | Screenshots, login, chat search, feedback, permissions and document publishing |
 | [Architecture](docs/Architecture.md) | All runtime services, Keycloak, model selection and an end-to-end Aurora request |
-| [Data sources and retrieval](docs/Data.md) | SQLite relationships, original files, indexing, ranking, citations and retention |
+| [Data sources and retrieval](docs/Data.md) | PostgreSQL relationships, original files, indexing, ranking, citations and retention |
 | [Operations and API](docs/Operations.md) | Startup, configuration, endpoints, adding a bank and troubleshooting |
 | [Security review and tests](docs/Validation.md) | Tested controls, evaluation results and remaining risks |
 
@@ -32,7 +38,7 @@ Open [Arm.AI Hub](http://127.0.0.1:5210) and select **Sign in with Keycloak**. U
 
 Only Hub and Keycloak publish loopback ports. The five specialist containers use private Compose DNS. Ollama is reached through host.docker.internal. The two appsettings.Local.json files select the model and provider. The launcher generates independent service credentials and the OIDC client secret outside the checkout. Protect the local state directory, which contains plaintext bootstrap passwords. Do not use these HTTP development settings on a shared network.
 
-Use `./start-local.ps1 status`, `./start-local.ps1 restart` and `./start-local.ps1 down`. Run `up` after code or configuration changes. Docker named volumes retain chats, ratings, the SQLite directory, source edits and Keycloak data across restarts and shutdowns. Preserve those volumes and the local state directory together. Avoid removing volumes. Keep Docker Desktop and Ollama running for inference. A cold model may take longer to answer.
+Use `./start-local.ps1 status`, `./start-local.ps1 restart` and `./start-local.ps1 down`. Run `up` after code or configuration changes. Docker named volumes retain chats, ratings, the PostgreSQL directory, source edits and Keycloak data across restarts and shutdowns. Preserve those volumes and the local state directory together. Avoid removing volumes. Keep Docker Desktop and Ollama running for inference. A cold model may take longer to answer.
 
 ## Standalone development and CI
 
@@ -59,12 +65,12 @@ flowchart LR
   UI[React] --> Hub[.NET Hub]
   Hub --> Keycloak[Local Keycloak SSO]
   Hub -->|Check grants on every request| People
-  People --> DB[(SQLite)]
+  People --> DB[(PostgreSQL)]
   Hub -->|Authorized topics| Router[Router]
   Router --> People
   Router --> Policy[Client policies]
   Router --> HR[HR procedures]
-  Router --> Bank[ZhopPromBank]
+  Router --> Bank[ArMoney Bank]
   Router -.-> AI[Local Ollama]
   Router --> Cedar[Cedar Bank]
   Cedar -.-> AI
@@ -80,7 +86,7 @@ Hub serves the React build and handles the session. Each request resolves an emp
 | people | 5211 | Who is Vasya Pupkin? | Employee profiles with manager and direct reports |
 | policy | 5212 | What are the policies for working with clients? | Client engagement and compliance documents |
 | hr | 5213 | How do I request annual leave? | Internal procedures |
-| bank-zpb | 5214 | What projects are active at ZhopPromBank? | Client project briefs |
+| bank-zpb | 5214 | What projects are active at ArMoney Bank? | Client project briefs |
 | bank-01 | 5215 | When does Aurora launch at Cedar Bank? | Reserved until assigned. The sample loader binds Cedar Bank |
 
 Each topic runs a separate Specialist instance. The Hub builds a bounded plan of up to six unique topics from the accessible catalog. It uses named banks and configured phrases first and asks the model for a list of IDs when no rule matches. Independent retrieval runs concurrently. For a project lead and manager lookup, Hub extracts the lead name from a structured bank result before querying People. The local Hub model synthesizes one answer from the returned passages. Each citation retains its source topic. Selecting a topic explicitly confines the request to that topic.
@@ -122,13 +128,13 @@ Try these questions in the matching topic or with automatic routing:
 
 - What is the home office equipment reimbursement cap?
 - How early should I request an interpreter for a client workshop?
-- When is the Aurora launch date at ZhopPromBank?
+- When is the Aurora launch date at ArMoney Bank?
 - When is the Aurora launch date at Cedar Bank?
 - Who is Maya Chen?
 
 ## Database permissions
 
-People owns `/data/people.db` in Compose and `Specialist/people.db` in standalone mode. Employees contain FirstName, LastName, Email, nullable PasswordHash, JobTitle and ManagerId. SSO owns authentication. Never store plaintext passwords. Reporting lines do not imply access. Identities maps a subject to an employee. TopicGrants grants one topic per row. Unknown users and disabled identities have no permissions.
+People uses a private PostgreSQL database in Compose and `Specialist/people.db` in standalone mode. Employees contain FirstName, LastName, Email, nullable PasswordHash, JobTitle and ManagerId. SSO owns authentication. Never store plaintext passwords. Reporting lines do not imply access. Identities maps a subject to an employee. TopicGrants grants one topic per row. Unknown users and disabled identities have no permissions.
 
 Run the following statements individually against the local demo database to grant and then revoke policy access for Ivan. No application restart is needed.
 

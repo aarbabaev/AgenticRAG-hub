@@ -88,10 +88,11 @@ A topic grant gives access to the entire uploaded file. Remove sensitive content
 flowchart LR
   Identity[Keycloak] --> K[(identity-data)]
   Hub[Hub] --> H[(hub-data)]
-  People[People] --> D[(people-data)]
+  People[People] --> D[(directory-data)]
+  Legacy[(people-data)] -.->|First import only| People
   Policy[Policy] --> P[(policy-data)]
   HR[HR] --> R[(hr-data)]
-  Z[ZhopPromBank] --> ZV[(bank-zpb-data)]
+  Z[ArMoney Bank] --> ZV[(bank-zpb-data)]
   C[Cedar Bank] --> CV[(bank-01-data)]
 ```
 
@@ -101,7 +102,7 @@ Volume names here are Compose keys. Docker typically adds the project prefix. Fi
 | --- | --- | --- |
 | Keycloak | /opt/keycloak/data | Realm, clients, users and authentication state |
 | Hub | /data/chats.db | Conversations, answer feedback and event metadata |
-| People | /data/people.db | Employee data, identities, access grants, admin subjects and bank names |
+| People | directory-db / directory | Employee data, identities, access grants, admin subjects and bank names |
 | Each document topic | /data/documents/{topic}.json | Edited manual entries. Falls back to bundled JSON when absent |
 | Each document topic | /data/documents/{topic}.db | Original binaries, active version metadata, text, locations and float vectors |
 | Windows user profile | %LOCALAPPDATA%\AgenticRAG-hub | Local credentials, realm bootstrap and generated service keys. Excluded from the repository |

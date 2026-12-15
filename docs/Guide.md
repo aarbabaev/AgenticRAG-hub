@@ -12,6 +12,18 @@ Open [Arm.AI Hub](http://127.0.0.1:5210/) on the host computer and choose **Sign
 
 Anna has administrative access. Ivan initially sees People and HR only. To compare accounts, use the sign-out control at the bottom of the sidebar and sign in again.
 
+Choose **Theme** on the sign-in card or above the profile in the sidebar. **System** follows the operating system in real time. **Light** and **Dark** override it. Each origin remembers the selection in browser storage.
+
+The [guest sign-in page](https://auth.arm.ai-hub.aarbabaev.dev/) shows the shared demo credentials. They only work in the isolated guest environment. Ask “Who is the admin?” to see the configured contact address.
+
+![Dark guest login](images/guest-login.png)
+
+## Administrator diagnostics
+
+Turn on **Debug Mode** in the workspace header before asking a question. The trace shows the source and destination of each gateway call, the routing rule, start offset, duration and evidence count. Parallel calls can overlap. A dependent People lookup uses structured leads from the bank result. Access checks use the server-side administrator flag. Traces disappear on reload and are excluded from persisted turns.
+
+![Administrator trace for a bank and employee lookup](images/debug.png)
+
 ## 2. Ask a question
 
 ![Workspace with five authorized topics and suggested questions](images/workspace.png)
@@ -21,7 +33,7 @@ Anna has administrative access. Ivan initially sees People and HR only. To compa
 - Select an example or type a question. Enter sends it. Shift+Enter inserts a line break.
 - **Stop generation** cancels a pending response. Only completed answers are saved.
 
-Try asking when Aurora launches at Cedar Bank and at ZhopPromBank. The two portfolios use the same project name with different dates. A correct comparison gives June 22 and March 18, 2027 respectively.
+Try asking when Aurora launches at Cedar Bank and at ArMoney Bank. The two portfolios use the same project name with different dates. A correct comparison gives June 22 and March 18, 2027 respectively.
 
 ## 3. Check the evidence
 

@@ -1,5 +1,5 @@
 import logo from './arm.svg'
-import {History, Trash2, Square, Copy, Check, ThumbsUp, ThumbsDown, Search} from 'lucide-react'
+import {Sun, Moon, Monitor, History, Trash2, Square, Copy, Check, ThumbsUp, ThumbsDown, Search} from 'lucide-react'
 import Admin from './Admin.jsx'
 import React, {useEffect, useRef, useState} from 'react'
 import {createRoot} from 'react-dom/client'
@@ -47,6 +47,8 @@ async function request(url, body) {
 function App() {
   const [user,setUser] = useState()
   const [topics,setTopics] = useState([])
+  const [guest,setGuest] = useState(false)
+  const [preview,setPreview] = useState()
   const [local,setLocal] = useState(false)
   const [demo,setDemo] = useState(false)
   const [error,setError] = useState('')
@@ -55,7 +57,18 @@ function App() {
       const auth = await request('/api/auth')
       setDemo(auth.demo)
       setLocal(auth.local)
+      setGuest(auth.guest)
+      setPreview(auth.preview)
+      if (auth.guest && auth.authOrigin) {
+        if (location.origin === auth.authOrigin) { setUser(null); return }
+        const code = new URLSearchParams(location.hash.slice(1)).get('ticket')
+        if (code) {
+          history.replaceState(null,'','/')
+          await request('/exchange',{code})
+        }
+      }
       const me = await request('/api/me')
+      if (!me && auth.authOrigin) { location.replace(auth.authOrigin); return }
       if (me) setTopics(await request('/api/topics'))
       setUser(me)
     }
@@ -79,15 +92,76 @@ function App() {
   if (user === undefined) return <main><LoaderCircle className="spin"/></main>
   if (!user) return <main><section className="login">
     <img width="68" height="68" src={logo} alt=""/><h1><Brand/></h1><p>Find people, projects and company policies in one place.</p>
-    {demo ? <><button className="primary" onClick={() => session('/demo')}>Anna Volkova · All topics <ArrowUpRight/></button>
+    {guest ? <GuestLogin/> : demo ? <><button className="primary" onClick={() => session('/demo')}>Anna Volkova · All topics <ArrowUpRight/></button>
       <button onClick={() => session('/demo?profile=ivan')}>Ivan Petrov · Limited access <ArrowUpRight/></button></>
       : <a className="primary" href="/login">{local ? "Sign in with Keycloak" : "Sign in with Microsoft"} <ArrowUpRight/></a>}
-    <small>{demo ? 'Demo data · Fictional employees' : 'For company employees only'}</small>
+    {preview && <a className="guestLink" href={preview}>Try the guest demo <ArrowUpRight size={16}/></a>}
+    {preview && <div className="hint">Demo login <b>guest</b> · Password <b>TryArmAI</b></div>}
+    {!preview && <small>{demo || guest ? 'Demo data · Fictional employees' : 'For company employees only'}</small>}
+    <a className="founder" href="https://github.com/aarbabaev" target="_blank" rel="noreferrer">Founded by Arman</a>
+    <ThemePicker/>
   </section></main>
-  return <Workspace {...{user,topics,demo}} logout={() => session('/logout')}/>
+  return <Workspace {...{user,topics,demo:demo || guest}} logout={() => session('/logout')}/>
+}
+
+function GuestLogin(){
+  const [busy,setBusy]=useState(false)
+  const [error,setError]=useState('')
+  async function submit(e){
+    e.preventDefault()
+    setBusy(true)
+    try {
+      const result = await request('/guest',Object.fromEntries(new FormData(e.currentTarget)))
+      location.replace(result?.redirect || '/')
+    } catch(e) {
+      setError('Check the demo credentials or try again in a minute.')
+      setBusy(false)
+    }
+  }
+  return <form className="guestForm" onSubmit={submit}>
+    <div className="hint">Demo login <b>guest</b> · Password <b>TryArmAI</b></div>
+    <label>Username<input name="username" autoComplete="off" defaultValue="guest" required/></label>
+    <label>Password<input name="password" autoComplete="off" type="password" defaultValue="TryArmAI" required/></label>
+    <button className="primary" disabled={busy}>Enter demo <ArrowUpRight size={18}/></button>
+    {error && <div role="alert">{error}</div>}
+    <small>Use fictional data only. Sign-ins may notify the owner. Chats expire after one day.</small>
+  </form>
+}
+
+const themes = {system: Monitor, light: Sun, dark: Moon}
+const themeKey = 'arm.theme'
+function readTheme() {
+  try {
+    const value = localStorage.getItem(themeKey)
+    if (Object.hasOwn(themes, value)) return value
+  } catch { /* Storage may be disabled. */ }
+  return 'system'
+}
+function applyTheme(value) {
+  document.documentElement.dataset.theme = value
+}
+applyTheme(readTheme())
+
+function ThemePicker() {
+  const [value, setValue] = useState(() => document.documentElement.dataset.theme)
+  const Symbol = themes[value]
+  function change(next) {
+    setValue(next)
+    applyTheme(next)
+    try { localStorage.setItem(themeKey, next) } catch { /* Keep the session preference. */ }
+  }
+  return <label className="themePicker">
+    <Symbol size={17}/>Theme<span>{value}</span><ChevronDown size={15}/>
+    <select aria-label="Theme" value={value} onChange={e => change(e.target.value)}>
+      <option value="system">System</option>
+      <option value="light">Light</option>
+      <option value="dark">Dark</option>
+    </select>
+  </label>
 }
 
 function Workspace({user,topics,demo,logout}) {
+  const [debug,setDebug]=useState(false)
   const [topic,choose] = useState('')
   const [open,toggle] = useState(false)
   const [admin,manage] = useState(false)
@@ -157,7 +231,7 @@ function Workspace({user,topics,demo,logout}) {
     update([...history,{status:'Planning…'}])
     try {
       const response=await fetch('/api/ask',{method:'POST',signal:controller.signal,headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({question:q,topic:id||null,save:true,stream:true,chatId:chat})})
+        body:JSON.stringify({question:q,topic:id||null,save:true,stream:true,debug,chatId:chat})})
       if(response.status===401){location.reload();return}
       if(!response.ok)throw Error((await response.json()).error||'Request failed.')
       const reader=response.body.pipeThrough(new TextDecoderStream()).getReader()
@@ -170,7 +244,7 @@ function Workspace({user,topics,demo,logout}) {
         for(const line of lines){
           if(!line)continue
           const event=JSON.parse(line)
-          if(event.type==='error')throw Error(event.error)
+          if(event.type==='error')throw Object.assign(Error(event.error),{trace:event.trace})
           if(event.type==='plan'){plan=event;update([...history,{...plan,status:'Checking sources…'}])}
           if(event.type==='token'){answer+=event.delta;update([...history,{...plan,answer}])}
           if(event.type==='done'){
@@ -184,7 +258,7 @@ function Workspace({user,topics,demo,logout}) {
       if(!complete)throw Error('The connection was interrupted.')
     } catch(e) {
       const stopped=controller.signal.aborted
-      update([...history,{error:stopped?'Stopped.':e.message}])
+      update([...history,{trace:e.trace,error:stopped?'Stopped.':e.message}])
       edit(q)
     } finally {abort.current=null;wait(false)}
   }
@@ -210,6 +284,7 @@ function Workspace({user,topics,demo,logout}) {
         <button title={c.title} disabled={pending} onClick={()=>reopen(c.id)}>{c.title}</button>
         <button aria-label="Delete chat" disabled={pending} onClick={()=>remove(c.id)}><Trash2 size={14}/></button>
       </div>)}</div></>}
+      <ThemePicker/>
       <footer><b>{user.name.split(' ').map(s=>s[0]).join('').slice(0,2)}</b>
         <div>{user.name}<small title={user.email}>{user.email}</small></div>
         <button title="Sign out" aria-label="Sign out" onClick={logout}><LogOut size={18}/></button>
@@ -217,7 +292,9 @@ function Workspace({user,topics,demo,logout}) {
     </aside>
     <article>
       <header><button className="mobile" aria-label="Menu" onClick={()=>toggle(true)}><Menu/></button>
-        {selected?.title || 'All topics'}{demo && <small>Demo mode</small>}
+        {selected?.title || 'All topics'}
+        {user.admin && <button className="debug" aria-pressed={debug} onClick={()=>setDebug(!debug)}>Debug Mode</button>}
+        {demo && <small>Demo mode</small>}
       </header>
       <main className={messages.length?'chat':''}>
         {!messages.length ? <><Mark/><h1>What would you like to know?</h1>
@@ -228,6 +305,12 @@ function Workspace({user,topics,demo,logout}) {
                 <strong><Icon id={m.topic}/>{m.topics?.map(id=>topics.find(t=>t.id===id)?.title||id).join(' + ') || product}</strong>
                 {m.error || m.status || m.answer}
                 <div>{m.sources?.map((s,j)=><small key={j}><FileText size={14}/>{m.links?.[j] ? <a target="_blank" rel="noreferrer" href={'/api/files/'+(m.sourceTopics?.[j]||m.topic)+'/'+m.links[j]}>{s}</a> : s}</small>)}</div>
+                {user.admin && debug && m.trace && <details className="trace" open>
+                  <summary>Request trace · {m.trace.length} steps</summary>
+                  {m.trace.map((s,n)=><div key={n}>
+                    <b>{s.from} → {s.to}</b> · +{s.start} ms · {s.ms} ms<br/>{s.reason}
+                  </div>)}
+                </details>}
                 {m.chatId && <AnswerTools key={m.chatId+':'+m.turn} message={m}/>}
               </div>)}
             {pending && <LoaderCircle className="spin"/>}<div ref={end}/>

@@ -7,11 +7,13 @@
 !Hub/*.csproj
 !Hub/appsettings.json
 !Hub/appsettings.Local.json
+!Hub/appsettings.PublicDemo.json
 !Specialist/
 !Specialist/*.cs
 !Specialist/*.csproj
 !Specialist/appsettings.json
 !Specialist/appsettings.Local.json
+!Specialist/appsettings.PublicDemo.json
 !Specialist/Documents/
 !Specialist/Documents/*.json
 !Web/

@@ -53,7 +53,7 @@ try {
  await p.locator('dialog').getByRole('button',{name:'Close'}).click()
  await p.setViewportSize({width:1280,height:800})
  await p.getByText('New chat').click()
- await p.getByLabel('Question').fill('Compare the launch dates for Aurora at Cedar Bank and ZhopPromBank.')
+ await p.getByLabel('Question').fill('Compare the launch dates for Aurora at Cedar Bank and ArMoney Bank.')
  await p.getByLabel('Send',{exact:true}).click()
  await p.getByLabel('Stop generation').click()
  await p.getByText('Stopped.',{exact:false}).waitFor()

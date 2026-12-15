@@ -89,7 +89,7 @@ word('policy','Workshop playbook',[
  ('Translation','Request an interpreter through the language desk at least seven business days before a client workshop.'),
  ('Follow-up','Share the decision log with the workshop sponsor within 24 hours. Include a responsible owner for every action.')])
 for folder,bank,launch,lead,amount,second in [
- ('bank-zpb','ZhopPromBank','2027-03-18','Vasya Pupkin',420000,'Compass'),
+ ('bank-zpb','ArMoney Bank','2027-03-18','Vasya Pupkin',420000,'Compass'),
  ('bank-01','Cedar Bank','2027-06-22','Elena Orlova',635000,'Harbor')]:
     excel(folder,bank+' portfolio',[
       ('Milestones',[['Bank','Project','Launch date','Lead','Budget AED','Stage'],

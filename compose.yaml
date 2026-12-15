@@ -36,11 +36,30 @@ services:
       Topics__2__Key: ${KEY_2}
       Topics__3__Key: ${KEY_3}
       Topics__4__Key: ${KEY_4}
+  directory-db:
+    image: postgres:17.6-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: directory
+      POSTGRES_PASSWORD: ${PG_ROOT_KEY:?Use start-local.ps1}
+      DIRECTORY_APP_KEY: ${DIRECTORY_APP_KEY:?Use start-local.ps1}
+    volumes:
+      - directory-data:/var/lib/postgresql/data
+      - ./ops/init.sql:/docker-entrypoint-initdb.d/01-directory.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "directory"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
   people:
+    depends_on:
+      directory-db:
+        condition: service_healthy
     <<: *agent
     build: { context: ., target: specialist }
     environment:
       ASPNETCORE_ENVIRONMENT: Local
+      PGPASSWORD: ${DIRECTORY_APP_KEY}
       Topic: people
       ServiceKey: ${KEY_0}
     volumes: ["people-data:/data"]
@@ -75,6 +94,7 @@ services:
 volumes:
   hub-data:
   identity-data:
+  directory-data:
   people-data:
   policy-data:
   hr-data:

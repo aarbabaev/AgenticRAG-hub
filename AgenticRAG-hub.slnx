@@ -1,4 +1,5 @@
 <Solution>
+  <Project Path="Hub.Tests/Hub.Tests.csproj" />
   <Project Path="Hub/Hub.csproj" />
   <Project Path="Shared/Shared.csproj" />
   <Project Path="Specialist/Specialist.csproj" />

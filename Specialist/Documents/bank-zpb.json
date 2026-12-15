@@ -1,26 +1,26 @@
 [
   {
-    "title": "ZPB-01 · Digital wallet",
-    "text": "ZhopPromBank is testing virtual card enrollment in its mobile wallet. The pilot is open to bank employees. Project lead — Vasya Pupkin.",
+    "title": "AMB-01 · Digital wallet",
+    "text": "ArMoney Bank is testing virtual card enrollment in its mobile wallet. The pilot is open to bank employees. Project lead — Vasya Pupkin.",
     "keywords": [
-      "zhopprombank",
+      "armoney",
       "project",
       "wallet",
       "virtual",
       "card",
-      "zpb"
+      "amb"
     ]
   },
   {
-    "title": "ZPB-02 · Transaction analytics",
-    "text": "The ZhopPromBank team is defining requirements for a report on transaction success rates by channel. Project lead — Elena Orlova.",
+    "title": "AMB-02 · Transaction analytics",
+    "text": "The ArMoney Bank team is defining requirements for a report on transaction success rates by channel. Project lead — Elena Orlova.",
     "keywords": [
-      "zhopprombank",
+      "armoney",
       "project",
       "analytics",
       "transaction",
       "report",
-      "zpb"
+      "amb"
     ]
   }
 ]

@@ -1,0 +1,53 @@
+name: arm-guest
+x-specialist: &specialist
+  image: arm-guest-specialist:local
+  extra_hosts: ["host.docker.internal:host-gateway"]
+  restart: unless-stopped
+  tmpfs: ["/data:uid=1654,gid=1654,mode=0700"]
+services:
+  hub:
+    build: { context: ., target: hub }
+    image: arm-guest-hub:local
+    restart: unless-stopped
+    ports: ["127.0.0.1:${DEMO_PORT:-5218}:8080"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    depends_on: [people, policy, hr, bank-zpb]
+    tmpfs: ["/data:uid=1654,gid=1654,mode=0700"]
+    environment:
+      ASPNETCORE_ENVIRONMENT: PublicDemo
+      AllowedHosts: ${DEMO_HOST:-127.0.0.1}
+      Guest__Origin: ${DEMO_ORIGIN:-http://127.0.0.1:5218}
+      Guest__AuthOrigin: ${AUTH_ORIGIN:-}
+      Guest__EdgeKey: ${EDGE_KEY:-}
+      Guest__Telegram__Token: ${TELEGRAM_TOKEN:-}
+      Guest__Telegram__ChatId: ${TELEGRAM_CHAT_ID:-}
+      Guest__Telegram__ExcludedIp: ${EXCLUDED_IP:-}
+      Topics__0__Key: ${GUEST_KEY_0:?Run start-guest.ps1}
+      Topics__1__Key: ${GUEST_KEY_1:?Run start-guest.ps1}
+      Topics__2__Key: ${GUEST_KEY_2:?Run start-guest.ps1}
+      Topics__3__Key: ${GUEST_KEY_3:?Run start-guest.ps1}
+  people:
+    <<: *specialist
+    build: { context: ., target: specialist }
+    environment:
+      ASPNETCORE_ENVIRONMENT: PublicDemo
+      Topic: people
+      ServiceKey: ${GUEST_KEY_0}
+  policy:
+    <<: *specialist
+    environment:
+      ASPNETCORE_ENVIRONMENT: PublicDemo
+      Topic: policy
+      ServiceKey: ${GUEST_KEY_1}
+  hr:
+    <<: *specialist
+    environment:
+      ASPNETCORE_ENVIRONMENT: PublicDemo
+      Topic: hr
+      ServiceKey: ${GUEST_KEY_2}
+  bank-zpb:
+    <<: *specialist
+    environment:
+      ASPNETCORE_ENVIRONMENT: PublicDemo
+      Topic: bank-zpb
+      ServiceKey: ${GUEST_KEY_3}

@@ -7,29 +7,33 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
 var local = builder.Environment.IsEnvironment("Local");
+var guest = builder.Environment.IsEnvironment("PublicDemo");
+if (guest) GuestDemo.Configure(builder);
 var demo = builder.Environment.IsDevelopment() && config.GetValue<bool>("Demo");
 var topics = config.GetSection("Topics").Get<Topic[]>() ?? [];
+if (guest) topics = topics.Where(t => !t.Slot).ToArray();
 if (topics.Length == 0 || topics.DistinctBy(t => t.Id).Count() != topics.Length)
     throw new InvalidOperationException("Configure distinct topics");
 foreach (var t in topics)
 {
     var uri = new Uri(t.Url);
     if (!(demo && uri.IsLoopback) &&
-        ((uri.Scheme != "https" && !(local && uri.Scheme == "http" && uri.Host == t.Id)) || string.IsNullOrWhiteSpace(t.Key) || t.Key == "demo-key"))
+        ((uri.Scheme != "https" && !((local || guest) && uri.Scheme == "http" && uri.Host == t.Id)) || string.IsNullOrWhiteSpace(t.Key) || t.Key == "demo-key"))
         throw new InvalidOperationException($"Check transport and key for {t.Id}");
 }
 
 const string cookie = CookieAuthenticationDefaults.AuthenticationScheme;
 var auth = builder.Services.AddAuthentication(cookie).AddCookie(o =>
 {
+    if (guest) o.Cookie.Name = "Arm.Guest";
     o.Cookie.HttpOnly = true;
     o.Cookie.SameSite = SameSiteMode.Lax;
-    o.Cookie.SecurePolicy = demo || local ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
+    o.Cookie.SecurePolicy = demo || local || guest ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
     o.ExpireTimeSpan = TimeSpan.FromMinutes(45);
     o.SlidingExpiration = false;
     o.Events.OnRedirectToLogin = ctx => { ctx.Response.StatusCode = 401; return Task.CompletedTask; };
 });
-if (!demo)
+if (!demo && !guest)
 {
     auth.AddOpenIdConnect("Entra", o =>
     {
@@ -61,12 +65,13 @@ if (!demo)
     });
 }
 builder.Services.AddAuthorization();
-builder.Services.AddHttpClient("agent", c => c.Timeout = local ? TimeSpan.FromSeconds(135) : TimeSpan.FromSeconds(40))
+builder.Services.AddHttpClient("agent", c => c.Timeout = local || guest ? TimeSpan.FromSeconds(135) : TimeSpan.FromSeconds(40))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddSingleton<WorkspaceStore>();
 builder.Services.AddHostedService<Retention>();
 builder.Services.AddSingleton<Orchestrator>();
 var app = builder.Build();
+if (guest) GuestDemo.Use(app);
 app.Use(async (ctx, next) =>
 {
     if (demo && (ctx.Connection.RemoteIpAddress is not IPAddress ip || !IPAddress.IsLoopback(ip)))
@@ -111,7 +116,7 @@ app.Use(async (ctx, next) =>
     }
 });
 app.MapGet("/health", () => Results.Ok());
-app.MapGet("/api/auth", () => new { demo, local });
+app.MapGet("/api/auth", () => new { demo, local, guest, authOrigin = guest ? config["Guest:AuthOrigin"] : null, preview = local ? config["GuestPreview"] : null });
 if (demo)
 {
     app.MapPost("/demo", async (HttpContext ctx, string? profile) =>
@@ -124,7 +129,7 @@ if (demo)
         return Results.Ok();
     });
 }
-else app.MapGet("/login", () => Results.Challenge(new AuthenticationProperties { RedirectUri = "/" }, ["Entra"]));
+else if (!guest) app.MapGet("/login", () => Results.Challenge(new AuthenticationProperties { RedirectUri = "/" }, ["Entra"]));
 app.MapPost("/logout", () => local
     ? Results.SignOut(new AuthenticationProperties { RedirectUri = "/" }, ["Entra", cookie])
     : Results.SignOut(null, [cookie])).RequireAuthorization();
@@ -139,10 +144,11 @@ api.AddEndpointFilter(async (context, next) =>
     if (string.IsNullOrEmpty(subject) || (!demo && !Guid.TryParse(subject, out _)))
         return Error(403, "An employee identity is required.");
     using var client = CreateClient(directory, http.RequestServices.GetRequiredService<IHttpClientFactory>());
+    var accessStarted = System.Diagnostics.Stopwatch.GetTimestamp();
     AccessState access;
     try
     {
-        using var result = await client.PostAsJsonAsync("/access", new { subject }, http.RequestAborted);
+        using var result = await client.PostAsJsonAsync("/access", new { subject = guest ? "guest" : subject }, http.RequestAborted);
         result.EnsureSuccessStatusCode();
         access = await result.Content.ReadFromJsonAsync<AccessState>(http.RequestAborted) ?? throw new InvalidDataException();
     }
@@ -156,9 +162,10 @@ api.AddEndpointFilter(async (context, next) =>
         var name = access.Banks[t.Id];
         return t with { Title = name, Example = $"What projects are active at {name}?", Keywords = name };
     }).ToArray();
+    http.Items["accessMs"] = (long)System.Diagnostics.Stopwatch.GetElapsedTime(accessStarted).TotalMilliseconds;
     http.Items["topics"] = catalog.Where(t => access.Grants.Contains(t.Id)).ToArray();
     http.Items["catalog"] = catalog;
-    http.Items["admin"] = access.Admin;
+    http.Items["admin"] = !guest && access.Admin;
     http.Items["owner"] = subject;
     return await next(context);
 });

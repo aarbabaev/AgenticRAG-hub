@@ -41,6 +41,11 @@ if (!(Test-Path $envFile)) {
   $logins | Set-Content (Join-Path $state 'accounts.txt')
   @("KEYCLOAK_ADMIN_PASSWORD=$admin","CLIENT_SECRET=$client") + (0..4 | ForEach-Object {"KEY_$_=$(New-HubSecret)"}) | Set-Content $envFile
 }
+foreach ($name in 'PG_ROOT_KEY','DIRECTORY_APP_KEY') {
+  if (!(Select-String -LiteralPath $envFile -Pattern "^$name=" -Quiet)) {
+    Add-Content -LiteralPath $envFile -Value "$name=$(New-HubSecret)"
+  }
+}
 [string[]]$arguments = switch ($Action) {
   'up' { 'up','-d','--no-build' }
   'build' { 'build' }

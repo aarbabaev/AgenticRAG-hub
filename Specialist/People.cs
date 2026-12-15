@@ -1,10 +1,10 @@
 using Microsoft.Data.Sqlite;
 
-internal sealed partial class People(string connectionString)
+internal sealed partial class People(string connectionString, bool postgres = false)
 {
-    private SqliteConnection Open()
+    private System.Data.Common.DbConnection Open()
     {
-        var db = new SqliteConnection(connectionString);
+        System.Data.Common.DbConnection db = postgres ? new Npgsql.NpgsqlConnection(connectionString) : new SqliteConnection(connectionString);
         db.Open();
         return db;
     }
@@ -16,9 +16,9 @@ internal sealed partial class People(string connectionString)
         cmd.CommandText = """
             SELECT g.TopicId FROM Identities i
             JOIN TopicGrants g ON g.EmployeeId = i.EmployeeId
-            WHERE i.Subject = $subject AND i.Enabled = 1
+            WHERE i.Subject = @subject AND i.Enabled = 1
             """;
-        cmd.Parameters.AddWithValue("$subject", subject);
+        cmd.Bind("@subject", subject);
         using var reader = cmd.ExecuteReader();
         List<string> topics = [];
         while (reader.Read()) topics.Add(reader.GetString(0));
@@ -84,6 +84,18 @@ internal sealed partial class People(string connectionString)
         transaction.Commit();
     }
 
+    public void InitializeGuest()
+    {
+        using var db = Open();
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO Identities(Subject,EmployeeId) VALUES ('guest',5) ON CONFLICT(Subject) DO NOTHING;
+            INSERT INTO TopicGrants VALUES (5,'people'),(5,'policy'),(5,'hr'),(5,'bank-zpb')
+                ON CONFLICT(EmployeeId,TopicId) DO NOTHING;
+            """;
+        cmd.ExecuteNonQuery();
+    }
+
     public IEnumerable<Document> Profiles()
     {
         using var db = Open();
@@ -92,11 +104,11 @@ internal sealed partial class People(string connectionString)
         cmd.CommandText = """
             SELECT e.FirstName, e.LastName, e.Email, e.JobTitle, e.Alias,
                 coalesce(m.FirstName || ' ' || m.LastName, 'none'),
-                coalesce(group_concat(r.FirstName || ' ' || r.LastName, ', '), 'none')
+                coalesce(string_agg(r.FirstName || ' ' || r.LastName, ', '), 'none')
             FROM Employees e
             LEFT JOIN Employees m ON e.ManagerId = m.Id
             LEFT JOIN Employees r ON r.ManagerId = e.Id
-            GROUP BY e.Id ORDER BY e.Id;
+            GROUP BY e.Id,m.FirstName,m.LastName ORDER BY e.Id;
             """;
         using var rows = cmd.ExecuteReader();
         while (rows.Read())

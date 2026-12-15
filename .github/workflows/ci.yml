@@ -16,5 +16,5 @@ jobs:
       - run: npm ci && npm run build
         working-directory: Web
       - run: dotnet build
+      - run: dotnet test --no-build
       - run: node demo.mjs --test
-

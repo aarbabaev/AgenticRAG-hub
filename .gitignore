@@ -16,3 +16,6 @@ accounts.txt
 hub-realm.json
 local.env
 fixtures/last-run.json
+guest.env
+public.env
+.wrangler/

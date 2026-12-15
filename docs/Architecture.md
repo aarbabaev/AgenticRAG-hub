@@ -4,7 +4,9 @@
 
 ## Deployment boundary
 
-The local installation runs **seven containers**. The React bundle is served by Hub. The Windows host runs Ollama. Two model weights serve the whole installation. There is no separate model process for each bank. The ten [development profiles](../AGENTS.md) help maintain the repository and are separate from the runtime services.
+This diagram covers the internal environment. The [public demo](PublicDemo.md) has a separate gateway, service keys, synthetic specialists, temporary storage and login host.
+
+The local installation runs **eight containers**. The React bundle is served by Hub. The Windows host runs Ollama. Two model weights serve the whole installation. There is no separate model process for each bank. The ten [development profiles](../AGENTS.md) help maintain the repository and are separate from the runtime services.
 
 ```mermaid
 flowchart TB
@@ -17,20 +19,20 @@ flowchart TB
     Hub -->|Access and profiles| People["people"]
     Hub --> Policy["policy"]
     Hub --> HR["hr"]
-    Hub --> ZPB["bank-zpb"]
+    Hub --> AMB["bank-zpb"]
     Hub --> Cedar["bank-01"]
     Hub --- Chats[(Chats and events)]
-    People --- Directory[(Directory and grants)]
+    People --- Directory[(directory-db · PostgreSQL)]
   end
   subgraph Host["Local Ollama · port 11434"]
     Chat["qwen3:14b"]
     Vector["nomic-embed-text"]
   end
   Hub -->|Rewrite, route, synthesize| Chat
-  Policy & HR & ZPB & Cedar -->|Index and query| Vector
+  Policy & HR & AMB & Cedar -->|Index and query| Vector
 ```
 
-Only the Hub and Keycloak ports are published by Compose. Internal services listen on port 8080 under their Compose names. The browser never receives a service key or selects a backend URL. See [compose.yaml](../compose.yaml), the [Dockerfile](../Dockerfile) and [launch script](../start-local.ps1).
+Only the Hub and Keycloak ports are published by Compose. Internal .NET services listen on port 8080 under their Compose names. The browser never receives a service key or selects a backend URL. See [compose.yaml](../compose.yaml), the [Dockerfile](../Dockerfile) and [launch script](../start-local.ps1).
 
 ## Service inventory
 
@@ -39,10 +41,11 @@ Only the Hub and Keycloak ports are published by Compose. Internal services list
 | [Web](../Web/main.jsx) | Browser actions, typed questions and topic choices | Same-origin requests, streamed text and clickable citations. No direct database access |
 | [hub](../Hub/Program.cs) | Authenticated session, catalog, topic permissions, history | Dispatches tasks, serves the UI and stores private conversations, ratings and events in hub-data |
 | identity | OIDC login and logout for the hub realm | Signed identity claims and local realm state in identity-data |
-| [people](../Specialist/People.cs) | Names, aliases, subject IDs and [administrative changes](../Specialist/Administration.cs) | Employee profiles, manager and report lists, grants, admin status and bank bindings in people-data |
+| [people](../Specialist/People.cs) | Names, aliases, subject IDs and [administrative changes](../Specialist/Administration.cs) | Employee profiles, manager and report lists, grants, admin status and bank bindings in PostgreSQL |
+| directory-db | Directory queries and transactional updates over port 5432 | Private PostgreSQL database in directory-data. [Migration and restore](Operations.md) |
 | policy | Client procedures, delivery rules and uploaded policies | Policy evidence from policy-data |
 | hr | Internal procedures, benefits and training files | HR evidence from hr-data |
-| bank-zpb | ZhopPromBank briefs and portfolio files | Project evidence from bank-zpb-data |
+| bank-zpb | ArMoney Bank briefs and portfolio files | Project evidence from bank-zpb-data |
 | bank-01 | Reserved service on a fresh install. Assigned to Cedar Bank by the sample loader | Separate project evidence in bank-01-data |
 | [Ollama chat client](../Shared/Model.cs) | System instruction, question and authorized passages | Local model output. The Hub streams generated text to the browser |
 | [Ollama embeddings client](../Specialist/FileIndex.cs) | Search query or batch of extracted passages | Numeric vectors. Document vectors are persisted by the owning specialist |
@@ -124,6 +127,6 @@ For dependent lookups the Hub looks for a structured lead field in retrieved ban
 | Who leads Aurora at Cedar Bank? | [Cedar Bank portfolio](../fixtures/bank-01/Cedar%20Bank%20portfolio.xlsx), Milestones row 2 | Elena Orlova |
 | Who is her manager? | Employee 4 joined to employee 2 through ManagerId | Anna Volkova |
 | What is the escalation window? | [Client delivery standards](../fixtures/policy/Client%20delivery%20standards.pdf), page 2 | Four working hours for a red delivery milestone |
-| What if the bank changes? | [ZhopPromBank portfolio](../fixtures/bank-zpb/ZhopPromBank%20portfolio.xlsx), Milestones row 2 | Vasya Pupkin leads that bank's Aurora project |
+| What if the bank changes? | [ArMoney Bank portfolio](../fixtures/bank-zpb/ArMoney Bank%20portfolio.xlsx), Milestones row 2 | Vasya Pupkin leads that bank's Aurora project |
 
 The UI shows retrieved sources. A listed source can be relevant to only part of a reply. Check the underlying row, page or paragraph before relying on a detail.

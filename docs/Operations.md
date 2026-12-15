@@ -98,3 +98,20 @@ Never recycle a used slot for a different client. A service's data remains on it
 | Data is missing after maintenance | Confirm the Compose project name and volume mappings before importing any data |
 
 Use the [validation guide](Validation.md) to repeat the checks. The local setup has no managed backups or high availability. Shut down writers before making a consistent copy of the volumes and credential directory. Verify restoration in an isolated environment. Do not remove the volumes during ordinary upgrades.
+
+## Directory migration and recovery
+
+Local People connects to the private directory-db service using directory_app. Only PostgreSQL receives its bootstrap administrator password. The [versioned migration](../Specialist/DirectoryMigration.cs) holds a transaction-level advisory lock. On first start it imports Employees, Identities, TopicGrants, Administrators and Banks from the legacy people-data volume, then advances the employee ID sequence. A new installation creates a synthetic SQLite source first. Keep the legacy volume through verification. Later starts use PostgreSQL directly. Standalone development continues to use SQLite. Multiple People instances can share the directory. This deployment has one database instance and no automatic failover.
+
+Run these scripts from PowerShell 7.4 or newer on the Windows host.
+
+```powershell
+./ops/backup.ps1
+./ops/verify-backup.ps1 -Folder "<snapshot directory printed by backup>"
+```
+
+The backup script briefly stops running internal writers, snapshots the named volumes, dumps the directory and restarts the services. It leaves the guest stacks running. Keep the generated files under restricted access and encrypted storage. Back up local.env, accounts.txt and the realm configuration securely and separately. Archive hashes detect accidental corruption. They do not authenticate an untrusted archive.
+
+The verifier checks archive hashes, extracts the volumes and verifies each file in a disposable network-isolated container. It restores directory.dump into a clean PostgreSQL database, reports counts and removes the container. Pre-migration snapshots contain only volumes. This drill verifies data restoration without replacing live services. For disaster recovery, recreate the roles from the original local environment, restore the dump as directory_app into an empty directory database, restore the corresponding volume directories with original ownership and verify sign-in, grants and citations before reopening access. Do not rely on the old SQLite source for grants changed after cutover.
+
+No backup scheduler is installed. Review backup age, access and deletion with the data owner before using real data.
