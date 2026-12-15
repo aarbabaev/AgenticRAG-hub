@@ -12,6 +12,7 @@ sealed class WorkspaceStore
 {
     readonly string connection;
     readonly int days;
+    readonly string adminContact;
     static readonly JsonSerializerOptions Json = JsonSerializerOptions.Web;
     SqliteConnection Open()
     {
@@ -22,6 +23,7 @@ sealed class WorkspaceStore
 
     public WorkspaceStore(IConfiguration config)
     {
+        adminContact = $"Arm.AI Hub administrator: {config["AdministratorEmail"]}";
         var path = Path.GetFullPath(config["Workspace:Path"]!);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         connection = new SqliteConnectionStringBuilder { DataSource = path, DefaultTimeout = 5, ForeignKeys = true }.ToString();
@@ -52,9 +54,16 @@ sealed class WorkspaceStore
         cmd.ExecuteNonQuery();
     }
 
-    static Turn[]? Read(string body, Topic[] allowed)
+    Turn[]? Read(string body, Topic[] allowed)
     {
         var turns = JsonSerializer.Deserialize<Turn[]>(body, Json)!;
+        // Render saved contact cards with the current public label, including older conversations.
+        for (int i = 0; i < turns.Length; i++)
+        {
+            var turn = turns[i];
+            if (turn.Result.Topic == "hub" && turn.Result.Topics.Length == 0)
+                turns[i] = turn with { Result = turn.Result with { Answer = adminContact } };
+        }
         return turns.All(t => t.Result.Topics.All(id => allowed.Any(a => a.Id == id))) ? turns : null;
     }
 

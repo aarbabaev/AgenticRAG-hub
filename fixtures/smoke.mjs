@@ -36,7 +36,7 @@ try {
     assert.equal((await post(p,'/api/ask',{question:'Who is the admin?',debug:true})).status(),403)
   }
   const result = await (await post(a,'/api/ask',{question:'Who is the admin?',save:true})).json()
-  assert.match(result.answer,/aarbabaev@gmail\.com/)
+  assert.equal(result.answer,'Arm.AI Hub administrator: aar****ev@gmail.com')
   assert.ok(result.chatId && !result.trace)
   assert.equal((await b.request.get(guest+'/api/chats/'+result.chatId)).status(),404)
   assert.deepEqual(await (await b.request.get(guest+'/api/chats')).json(),[])
