@@ -112,7 +112,7 @@ internal static class GuestDemo
 
     internal static async Task Send(HttpClient client,string token,string chatId)
     {
-        using var result = await client.PostAsJsonAsync($"bot{token}/sendMessage", new {
+        using var result = await client.PostAsJsonAsync($"/bot{token}/sendMessage", new {
             chat_id = chatId, text = $"Arm.AI Hub · Guest signed in at {DateTimeOffset.UtcNow:yyyy-MM-dd HH:mm:ss} UTC."
         });
         result.EnsureSuccessStatusCode();

@@ -49,8 +49,8 @@ public class HubTests
     {
         using var handler = new Capture();
         using var client = new HttpClient(handler) { BaseAddress = new Uri("https://example.invalid/") };
-        await GuestDemo.Send(client,"fake-token","123");
-        Assert.Equal("/botfake-token/sendMessage",handler.Path);
+        await GuestDemo.Send(client,"123456:fake-token","123");
+        Assert.Equal("/bot123456:fake-token/sendMessage",handler.Path);
         using var json = System.Text.Json.JsonDocument.Parse(handler.Body);
         Assert.Equal(2,json.RootElement.EnumerateObject().Count());
         Assert.Equal("123",json.RootElement.GetProperty("chat_id").GetString());
