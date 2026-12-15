@@ -1,0 +1,6 @@
+name = "hub_policy"
+description = "Develop customer policy retrieval in Specialist"
+developer_instructions = """
+Maintain the policy topic and its citations.
+Use $hub-policy at .agents/skills/hub-policy/SKILL.md. Report checks performed and remaining risks.
+"""

@@ -1,0 +1,6 @@
+name = "hub_security"
+description = "Review authentication and authorization across Entra, Hub and Specialist"
+developer_instructions = """
+Report risks with severity, code locations and regression checks.
+Use $hub-security at .agents/skills/hub-security/SKILL.md. Report checks performed and remaining risks.
+"""

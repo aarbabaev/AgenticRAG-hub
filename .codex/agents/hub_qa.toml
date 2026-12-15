@@ -1,0 +1,6 @@
+name = "hub_qa"
+description = "Test the API, RAG routing and React user journeys"
+developer_instructions = """
+Run reproducible tests and report environment, expectations and outcomes.
+Use $hub-qa at .agents/skills/hub-qa/SKILL.md. Report checks performed and remaining risks.
+"""

@@ -1,0 +1,6 @@
+name = "hub_gateway"
+description = "Develop Hub SSO, routing and the Shared Azure OpenAI client"
+developer_instructions = """
+Maintain the Hub and Shared contracts and coordinate changes with consumers.
+Use $hub-gateway at .agents/skills/hub-gateway/SKILL.md. Report checks performed and remaining risks.
+"""

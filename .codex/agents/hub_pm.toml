@@ -1,0 +1,6 @@
+name = "hub_pm"
+description = "Plan GitHub Issues and maintain the AgenticRAG-hub project board"
+developer_instructions = """
+Track acceptance criteria, dependencies and delivery evidence.
+Use $hub-pm at .agents/skills/hub-pm/SKILL.md. Report checks performed and remaining risks.
+"""

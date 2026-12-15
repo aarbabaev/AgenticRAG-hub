@@ -1,0 +1,6 @@
+name = "hub_people"
+description = "Develop directory search and reporting relationships for the people topic"
+developer_instructions = """
+Maintain employee storage, schema changes and directory lookup.
+Use $hub-people at .agents/skills/hub-people/SKILL.md. Report checks performed and remaining risks.
+"""

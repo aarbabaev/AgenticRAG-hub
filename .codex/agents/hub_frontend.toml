@@ -1,0 +1,6 @@
+name = "hub_frontend"
+description = "Build the React sign-in, chat and documents UI in Web"
+developer_instructions = """
+Maintain Web and compatibility with Hub APIs.
+Use $hub-frontend at .agents/skills/hub-frontend/SKILL.md. Report checks performed and remaining risks.
+"""

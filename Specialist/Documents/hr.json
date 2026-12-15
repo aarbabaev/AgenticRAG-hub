@@ -1,0 +1,34 @@
+[
+  {
+    "title": "HR-01 · Annual leave",
+    "text": "Agree on dates with your manager and choose a backup. In the HR portal, select Absences, then Annual leave. Submit the request at least 14 calendar days in advance. Add the approved dates to your calendar.",
+    "keywords": [
+      "annual",
+      "leave",
+      "vacation",
+      "holiday",
+      "pto",
+      "off"
+    ]
+  },
+  {
+    "title": "HR-02 · Sick leave",
+    "text": "Notify your manager of your absence. Choose Sick leave in the HR portal and enter the dates. Upload medical documents only in the restricted HR section.",
+    "keywords": [
+      "sick",
+      "illness",
+      "medical",
+      "leave"
+    ]
+  },
+  {
+    "title": "HR-03 · Business travel",
+    "text": "Prepare an itinerary, purpose and estimated cost. Get budget approval from your manager in the Travel section before booking.",
+    "keywords": [
+      "travel",
+      "trip",
+      "ticket",
+      "booking"
+    ]
+  }
+]

@@ -1,0 +1,36 @@
+[
+  {
+    "title": "POL-01 · Client engagement",
+    "text": "Before the meeting, identify the request owner and agree on an agenda with the client. Use corporate email for correspondence. Record meeting notes and next steps in the CRM within one business day.",
+    "keywords": [
+      "client",
+      "customer",
+      "polic",
+      "communication",
+      "meeting",
+      "correspondence",
+      "crm"
+    ]
+  },
+  {
+    "title": "POL-02 · Data sharing",
+    "text": "Check recipients and access levels before sharing materials. Send documents through the secure corporate portal. Exclude personal information from demos.",
+    "keywords": [
+      "data",
+      "privacy",
+      "protect",
+      "shar",
+      "send",
+      "security",
+      "material"
+    ]
+  },
+  {
+    "title": "POL-03 · Complaints",
+    "text": "Log the request in the CRM and acknowledge receipt the same business day. Assign an owner. Escalate complaints to the client team lead.",
+    "keywords": [
+      "complaint",
+      "escalat"
+    ]
+  }
+]

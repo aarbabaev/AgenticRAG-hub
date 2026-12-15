@@ -1,0 +1,26 @@
+[
+  {
+    "title": "ZPB-01 · Digital wallet",
+    "text": "ZhopPromBank is testing virtual card enrollment in its mobile wallet. The pilot is open to bank employees. Project lead — Vasya Pupkin.",
+    "keywords": [
+      "zhopprombank",
+      "project",
+      "wallet",
+      "virtual",
+      "card",
+      "zpb"
+    ]
+  },
+  {
+    "title": "ZPB-02 · Transaction analytics",
+    "text": "The ZhopPromBank team is defining requirements for a report on transaction success rates by channel. Project lead — Elena Orlova.",
+    "keywords": [
+      "zhopprombank",
+      "project",
+      "analytics",
+      "transaction",
+      "report",
+      "zpb"
+    ]
+  }
+]

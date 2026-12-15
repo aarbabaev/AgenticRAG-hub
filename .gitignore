@@ -1,0 +1,14 @@
+**/bin/
+**/obj/
+**/node_modules/
+Hub/wwwroot/
+*.db*
+*.sqlite*
+*.log
+.env*
+.vs/
+*.user
+appsettings.Local.json
+*.pfx
+*.pem
+

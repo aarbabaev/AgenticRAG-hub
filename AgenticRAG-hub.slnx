@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="Hub/Hub.csproj" />
+  <Project Path="Shared/Shared.csproj" />
+  <Project Path="Specialist/Specialist.csproj" />
+</Solution>

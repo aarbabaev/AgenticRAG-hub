@@ -1,0 +1,6 @@
+name = "hub_bank"
+description = "Onboard banks and isolate client project data in Specialist"
+developer_instructions = """
+Maintain bank-specific instances including bank-zpb.
+Use $hub-bank at .agents/skills/hub-bank/SKILL.md. Report checks performed and remaining risks.
+"""

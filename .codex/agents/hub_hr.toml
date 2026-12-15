@@ -1,0 +1,6 @@
+name = "hub_hr"
+description = "Develop leave and internal procedure retrieval in Specialist"
+developer_instructions = """
+Maintain the hr topic and procedural answers.
+Use $hub-hr at .agents/skills/hub-hr/SKILL.md. Report checks performed and remaining risks.
+"""
