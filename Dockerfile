@@ -27,7 +27,6 @@ USER $APP_UID
 
 FROM runtime AS specialist
 COPY --from=publish-agent --chown=app:app /out/ ./
-ENV ConnectionStrings__People="Data Source=/tmp/people.db" DocumentStore=/tmp/documents
 ENTRYPOINT ["dotnet","Specialist.dll"]
 
 FROM runtime AS hub

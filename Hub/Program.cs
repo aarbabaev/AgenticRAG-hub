@@ -68,7 +68,7 @@ app.Use(async (ctx, next) =>
 {
     if (demo && (ctx.Connection.RemoteIpAddress is not IPAddress ip || !IPAddress.IsLoopback(ip)))
     { ctx.Response.StatusCode = 403; return; }
-    if (ctx.Request.Method == "POST" && ctx.Request.Path != "/signin-oidc" &&
+    if ((ctx.Request.Method == "POST" || ctx.Request.Method == "DELETE") && ctx.Request.Path != "/signin-oidc" &&
         ctx.Request.Headers.TryGetValue("Origin", out var origin) &&
         origin != $"{ctx.Request.Scheme}://{ctx.Request.Host}")
     { ctx.Response.StatusCode = 403; return; }
@@ -131,9 +131,11 @@ api.AddEndpointFilter(async (context, next) =>
     http.Items["admin"] = access.Admin;
     return await next(context);
 });
-api.MapGet("/me", (ClaimsPrincipal user, HttpContext ctx) => new {
+api.MapGet("/me", (ClaimsPrincipal user, HttpContext ctx) => new
+{
     admin = ctx.Items["admin"],
-    name = user.Identity?.Name, email = user.FindFirstValue("email") ?? user.FindFirstValue("preferred_username") ?? user.FindFirstValue(ClaimTypes.Email)
+    name = user.Identity?.Name,
+    email = user.FindFirstValue("email") ?? user.FindFirstValue("preferred_username") ?? user.FindFirstValue(ClaimTypes.Email)
 });
 api.MapGet("/topics", (HttpContext ctx) => Available(ctx).Select(t => new { t.Id, t.Title, t.Example }));
 api.MapGet("/documents/{id}", (string id, HttpContext ctx, IHttpClientFactory factory, CancellationToken ct) =>
@@ -175,7 +177,8 @@ admin.AddEndpointFilter(async (context, next) =>
 admin.MapGet("/catalog", (HttpContext ctx) =>
 {
     var active = (Topic[])ctx.Items["catalog"]!;
-    return new {
+    return new
+    {
         topics = active.Select(t => new { t.Id, t.Title }),
         slots = topics.ExceptBy(active.Select(t => t.Id), t => t.Id).Select(t => t.Id)
     };
@@ -186,22 +189,62 @@ admin.MapPost("/users", (JsonElement body, HttpContext ctx, IHttpClientFactory f
 {
     var catalog = (Topic[])ctx.Items["catalog"]!;
     if (body.ValueKind != JsonValueKind.Object || !body.TryGetProperty("action", out var action) ||
-        action.ValueKind != JsonValueKind.String) return Task.FromResult(Error(400,"Invalid action."));
+        action.ValueKind != JsonValueKind.String) return Task.FromResult(Error(400, "Invalid action."));
     var request = body.Deserialize<AdminChange>(JsonSerializerOptions.Web);
-    if (request == null || request.Action != action.GetString()) return Task.FromResult(Error(400,"Invalid action."));
+    if (request == null || request.Action != action.GetString()) return Task.FromResult(Error(400, "Invalid action."));
     if (request.Action == "grant" && !catalog.Any(t => t.Id == request.Topic))
-        return Task.FromResult(Error(400,"Unknown topic."));
+        return Task.FromResult(Error(400, "Unknown topic."));
     if (request.Action == "bank" && (!topics.Any(t => t.Id == request.Topic && t.Slot)
         || catalog.Any(t => t.Id == request.Topic || t.Title.Equals(request.Title?.Trim(), StringComparison.OrdinalIgnoreCase))
         || request.Title?.Contains('|') == true))
-        return Task.FromResult(Error(400,"Select a free service and a unique bank name."));
+        return Task.FromResult(Error(400, "Select a free service and a unique bank name."));
     return Manage(directory, body, factory, ct);
 });
 admin.MapGet("/documents/{id}", (string id, HttpContext ctx, IHttpClientFactory factory, CancellationToken ct) =>
     Manage(Available(ctx).SingleOrDefault(t => t.Id == id && id != "people"), null, factory, ct));
 admin.MapPost("/documents/{id}", (string id, JsonElement body, HttpContext ctx, IHttpClientFactory factory, CancellationToken ct) =>
     Manage(Available(ctx).SingleOrDefault(t => t.Id == id && id != "people"), body, factory, ct));
+api.MapGet("/files/{topic}/{file?}", (string topic, string? file, int? seq, HttpContext ctx, IHttpClientFactory factory, CancellationToken ct) =>
+    Files(ctx, topic, file, seq, null, factory, ct));
+admin.MapPost("/files/{topic}", (string topic, string name, HttpContext ctx, IHttpClientFactory factory, CancellationToken ct) =>
+    Files(ctx, topic, null, null, name, factory, ct));
+admin.MapDelete("/files/{topic}/{file}", (string topic, string file, HttpContext ctx, IHttpClientFactory factory, CancellationToken ct) =>
+    Files(ctx, topic, file, null, null, factory, ct));
 app.Run();
+
+async Task<IResult> Files(HttpContext ctx, string topic, string? file, int? seq, string? name, IHttpClientFactory factory, CancellationToken ct)
+{
+    var target = Available(ctx).SingleOrDefault(t => t.Id == topic && topic != "people");
+    if (target == null) return Error(403, "Topic unavailable.");
+    if (file != null && !Guid.TryParseExact(file, "N", out _)) return Error(404, "File unavailable.");
+    using var client = CreateClient(target, factory);
+    var path = file == null ? "/files" : "/files/" + file + (seq == null ? "" : "?seq=" + seq);
+    using var request = new HttpRequestMessage(new HttpMethod(ctx.Request.Method), path);
+    if (name != null)
+    {
+        if (ctx.Request.ContentType != "application/octet-stream" || ctx.Request.ContentLength is null or <= 0 or > 10485760)
+            return Error(400, "Select a file up to 10 MiB.");
+        request.RequestUri = new Uri("/files?name=" + Uri.EscapeDataString(name), UriKind.Relative);
+        request.Content = new StreamContent(ctx.Request.Body);
+        request.Content.Headers.ContentLength = ctx.Request.ContentLength;
+    }
+    try
+    {
+        using var result = await client.SendAsync(request, ct);
+        if (result.StatusCode == HttpStatusCode.NotFound) return Error(404, "Source removed or replaced.");
+        var type = result.Content.Headers.ContentType?.MediaType;
+        if (type == "application/json")
+            return Results.Json(await result.Content.ReadFromJsonAsync<JsonElement>(ct), statusCode: (int)result.StatusCode);
+        if (result.IsSuccessStatusCode && type is "text/plain" or "application/pdf" or "application/octet-stream")
+        {
+            ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
+            var filename = result.Content.Headers.ContentDisposition?.FileNameStar;
+            return Results.Bytes(await result.Content.ReadAsByteArrayAsync(ct), type == "text/plain" ? "text/plain; charset=utf-8" : type, filename);
+        }
+    }
+    catch (Exception) when (!ct.IsCancellationRequested) { }
+    return Error(503, "Source unavailable. Check the specialist and local embedding model.");
+}
 
 static async Task<IResult> Manage(Topic? target, JsonElement? body, IHttpClientFactory factory, CancellationToken ct)
 {
@@ -245,5 +288,5 @@ static async Task<IResult> Forward(Topic? topic, string? question, IHttpClientFa
 
 record Ask(string? Question, string? Topic);
 record Topic(string Id, string Title, string Example, string Keywords, string Url, string Key, bool Slot = false);
-record AccessState(bool Admin, Dictionary<string,string> Banks, string[] Grants);
+record AccessState(bool Admin, Dictionary<string, string> Banks, string[] Grants);
 record AdminChange(string Action, string? Topic, string? Title);

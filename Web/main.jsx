@@ -23,7 +23,8 @@ function Mark() {
 }
 
 async function request(url, body) {
-  const response = await fetch(url, body === undefined ? {} : {
+  const response = await fetch(url, body === undefined ? {} : body==='DELETE' ? {method:'DELETE'} :
+    body instanceof File ? {method:'POST',headers:{'Content-Type':'application/octet-stream'},body} : {
     method: 'POST', headers: {'Content-Type':'application/json'}, body: body && JSON.stringify(body)
   })
   if (response.status === 401 && url === '/api/me') return null
@@ -144,7 +145,7 @@ function Workspace({user,topics,demo,logout}) {
               <div className="answer" key={i}>
                 <strong><Icon id={m.topic}/>{topics.find(t=>t.id===m.topic)?.title || m.topic || 'AI Hub'}</strong>
                 {m.error || m.answer}
-                <div>{m.sources?.map((s,j)=><small key={j}><FileText size={14}/>{s}</small>)}</div>
+                <div>{m.sources?.map((s,j)=><small key={j}><FileText size={14}/>{m.links?.[j] ? <a target="_blank" rel="noreferrer" href={'/api/files/'+m.topic+'/'+m.links[j]}>{s}</a> : s}</small>)}</div>
               </div>)}
             {pending && <LoaderCircle className="spin"/>}<div ref={end}/>
           </section>}
@@ -186,7 +187,8 @@ function Library({topics,initial,close}) {
     let live = true
     setDocs(null)
     setError('')
-    if (id) request('/api/documents/'+encodeURIComponent(id)).then(data=>live && setDocs(data)).catch(e=>live && setError(e.message))
+    if (id) Promise.all([request('/api/documents/'+encodeURIComponent(id)),id==='people'?[]:request('/api/files/'+encodeURIComponent(id))])
+      .then(([data,files])=>live && setDocs([...files,...data])).catch(e=>live && setError(e.message))
     return ()=>{live=false}
   },[id])
   return <dialog ref={dialog} onClose={close} aria-label="Documents">
@@ -195,7 +197,7 @@ function Library({topics,initial,close}) {
       {topics.map(t=><option key={t.id} value={t.id}>{t.title}</option>)}
     </select>
     {error || (!id || docs?.length===0 ? <p>No documents in this section.</p> : !docs ? <LoaderCircle className="spin"/> :
-      docs.map((d,i)=><details key={id+i}><summary>{d.title}</summary>{d.text}</details>))}
+      docs.map((d,i)=>d.id ? <a key={d.id} className="sourceLink" target="_blank" rel="noreferrer" href={'/api/files/'+id+'/'+d.id}><FileText size={17}/>{d.name} · v{d.version}</a> : <details key={id+i}><summary>{d.title}</summary>{d.text}</details>))}
   </dialog>
 }
 createRoot(document.getElementById('root')).render(<App/>)

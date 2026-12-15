@@ -12,6 +12,7 @@ The active stack uses Docker Desktop with Linux containers, PowerShell 7 and Oll
 ollama list
 # Only if the model is missing:
 # ollama pull qwen3:14b
+# ollama pull nomic-embed-text
 ./start-local.ps1 up
 ```
 
@@ -23,7 +24,7 @@ Use `./start-local.ps1 status`, `./start-local.ps1 restart` and `./start-local.p
 
 ## Standalone development and CI
 
-Stop Compose first because both launchers use port 5210. This separate developer mode uses simulated identities, independent test data and no local model.
+Smoke tests use ports 15210–15215 and a local embedding stub. Stop Compose before running the standalone demo because both interactive launchers use port 5210. This separate developer mode uses simulated identities, independent test data and no local model.
 
 Use .NET 10 SDK and Node.js 24 with npm. From the repository root:
 
@@ -68,7 +69,38 @@ Hub serves the React build and handles the session. Each request resolves an emp
 | hr | 5213 | How do I request annual leave? | Internal procedures |
 | bank-zpb | 5214 | What projects are active at ZhopPromBank? | Client project briefs |
 
-Each topic runs a separate Specialist instance. Offline routing matches configured phrases and asks for clarification on ambiguity. The specialist retrieves up to three top-scoring sources by keyword. Without a model it returns extracts. With AI enabled it sends those extracts and the question to the configured deployment. The service attaches titles from retrieval. Conversations are displayed locally and questions are processed independently. There is no vector index, multi-step planner or file ingestion yet.
+Each topic runs a separate Specialist instance. Offline routing matches configured phrases and asks for clarification on ambiguity. The specialist retrieves up to three top-scoring sources by keyword. Without a model it returns extracts. With AI enabled it sends those extracts and the question to the configured deployment. The service attaches titles from retrieval. Conversations are displayed locally and questions are processed independently. Uploaded sources use a separate per-topic vector index described below. There is no multi-step planner.
+
+## Indexed files and citations
+
+Under Admin panel → Documents choose a topic, select a file and press **Upload and index**. An administrator also needs a grant for the selected topic. Every member of that topic can read the entire original file, including content omitted from search. Only upload trusted, sanitized samples. Never rely on hidden workbook cells for confidentiality.
+
+- Text PDFs link directly to the original page. Scanned images need OCR before upload.
+- DOCX citations open the extracted paragraph. Layout-dependent page numbers are unavailable.
+- XLSX citations show a worksheet row with header context. Use one header row per sheet. Formulas use saved values. Formatting and charts are not interpreted.
+- The Documents view opens or downloads originals. Replacing a filename increments its version and invalidates old links. Only the current version is retained. Deleting a file removes its chunks and original in the same SQLite transaction.
+- Limits per upload are 10 MiB, 250 PDF pages, 500 passages and 40 MB expanded Office data. Legacy DOC and XLS are unsupported.
+
+Each Specialist keeps a separate SQLite index alongside its manual snapshot. Ollama computes nomic-embed-text embeddings locally. Search ranks passages by cosine similarity and keyword overlap, combines them with relevant manual entries and sends the selected text to the local chat model. Exact vector scanning is intended for small collections. The links identify retrieved evidence. Verify the answer against the source.
+
+## Reproducible synthetic data
+
+The nine files in [fixtures](fixtures) contain fictional data. With the Windows Compose stack running and Chrome installed, run these from the repository root:
+
+```powershell
+npm ci --prefix fixtures
+node fixtures/seed.mjs --seed --verify
+```
+
+Seeding uses the local Anna test account. It creates missing employees, connects Cedar Bank to bank-01, assigns Anna access and skips existing filenames. It refuses to reuse a slot assigned to another bank. Verification checks four answers and citations, replaces and deletes a unique temporary file and tests Ivan's restrictions. To regenerate binary fixtures, run fixtures/generate.py with python-docx, openpyxl and reportlab installed.
+
+Try these questions in the matching topic or with automatic routing:
+
+- What is the home office equipment reimbursement cap?
+- How early should I request an interpreter for a client workshop?
+- When is the Aurora launch date at ZhopPromBank?
+- When is the Aurora launch date at Cedar Bank?
+- Who is Maya Chen?
 
 ## Database permissions
 
@@ -88,9 +120,8 @@ Sign in as Anna Volkova in the local demo. Ivan Petrov has no admin rights. The 
 - **Employees** creates an employee with an optional manager. Create the Keycloak account separately.
 - **Access** links an unlinked employee to an existing SSO user UUID and grants or revokes topics immediately. Closing the panel after edits refreshes the catalog and clears the current conversation.
 - **Banks** binds a unique bank name to an unused service slot. Each slot is dedicated to one bank. The demo has one spare instance, bank-01 on port 5215. No access is granted automatically. Assign permissions under Access.
-- **Documents** manages plain text and comma-separated keywords within granted document topics. Titles identify sources. Publishing replaces the local per-topic snapshot atomically. Edited snapshots under Specialist/.local/documents take precedence over seed files. PDF and DOCX ingestion is tracked separately.
+- **Documents** manages plain text and comma-separated keywords within granted document topics. Titles identify sources. Publishing replaces the local per-topic snapshot atomically. Edited snapshots under Specialist/.local/documents take precedence over seed files. Use the Indexed files section for PDF, DOCX and XLSX.
 
 To provision more capacity, add a Topics entry matching bank-01 in Hub/appsettings.json with a unique ID and URL. Keep Slot true and include the empty metadata fields. Restart the demo launcher. For Compose add the service, data volume, corresponding Local URL and a unique service key to both the launcher and the local environment file. Use one writer per store until a transactional shared storage provider is available. Never reassign a used slot or ship real client data in an image.
 
 Next candidates include IT help desk, expenses and travel, product documentation, learning, procurement and legal templates. Separate topics when ownership or permissions differ.
-

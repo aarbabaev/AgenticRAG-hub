@@ -26,7 +26,7 @@ if (topic == "people")
     people.Initialize(builder.Environment.IsDevelopment());
     people.InitializeAdmin(builder.Environment.IsDevelopment());
     if (builder.Environment.IsEnvironment("Local"))
-        people.InitializeLocal(config["LocalSSO:AdminId"]!,config["LocalSSO:ReaderId"]!);
+        people.InitializeLocal(config["LocalSSO:AdminId"]!, config["LocalSSO:ReaderId"]!);
 }
 else
 {
@@ -37,6 +37,7 @@ else
         ?? throw new InvalidOperationException($"Missing documents for {topic}");
 }
 
+var files = people == null ? new FileIndex(topic, config) : null;
 var app = builder.Build();
 app.Use(async (context, next) =>
 {
@@ -63,6 +64,10 @@ if (people != null)
 }
 else
 {
+    app.MapGet("/files", () => files!.List());
+    app.MapGet("/files/{id}", (string id, int? seq) => files!.Source(id, seq));
+    app.MapDelete("/files/{id}", (string id) => files!.Delete(id));
+    app.MapPost("/files", (string name, HttpRequest req, CancellationToken ct) => files!.Upload(name, req, ct));
     var gate = new object();
     app.MapGet("/admin", () => documents);
     app.MapPost("/admin", (Edit edit) =>
@@ -96,6 +101,24 @@ app.MapPost("/ask", async (AskRequest request, CancellationToken ct) =>
         return Results.BadRequest(new { error = "Enter a question of up to 2000 characters." });
 
     var hits = Search(people?.Profiles() ?? documents, request.Question, people != null);
+    if (files != null)
+    {
+        var uploads = await files.Search(request.Question, ct);
+        if (uploads.Length > 0)
+        {
+            // A generic word such as "client" or the bank name alone is weak evidence.
+            var terms = Regex.Matches(request.Question.ToLowerInvariant(), @"[\p{L}\d]+")
+                .Select(m => m.Value).Distinct().ToArray();
+            bool Relevant(Document doc) => doc.Keywords.Count(k => terms.Any(term =>
+                term.Equals(k, StringComparison.OrdinalIgnoreCase) ||
+                (k.Length >= 4 && term.StartsWith(k, StringComparison.OrdinalIgnoreCase)))) >= 2;
+            var strong = hits.Where(Relevant).ToArray();
+            hits = strong.Length > 0 && strong.Any(h => terms.Count(t =>
+                h.Title.Contains(t, StringComparison.OrdinalIgnoreCase) && t.Length >= 4) >= 2)
+                ? strong
+                : uploads.Concat(strong).Take(6).ToArray();
+        }
+    }
     if (hits.Length == 0)
         return Results.Ok(new { topic, answer = "No matching sources found. Please refine your question.", sources = Array.Empty<string>() });
 
@@ -110,7 +133,7 @@ app.MapPost("/ask", async (AskRequest request, CancellationToken ct) =>
         input, ct);
     if (string.IsNullOrWhiteSpace(answer))
         answer = string.Join("\n\n", hits.Select(d => d.Text));
-    return Results.Ok(new { topic, answer, sources = hits.Select(d => d.Title) });
+    return Results.Ok(new { topic, answer, sources = hits.Select(d => d.Title), links = hits.Select(d => d.Link) });
 });
 app.Run();
 
@@ -120,7 +143,8 @@ static Document[] Search(IEnumerable<Document> data, string question, bool isPer
         .Select(m => m.Value.Trim('.')).Distinct().ToArray();
     bool Match(string word, string keyword) => isPerson
         ? word.Equals(keyword, StringComparison.OrdinalIgnoreCase)
-        : word.StartsWith(keyword, StringComparison.OrdinalIgnoreCase);
+        : word.Equals(keyword, StringComparison.OrdinalIgnoreCase) ||
+          (keyword.Length >= 4 && word.StartsWith(keyword, StringComparison.OrdinalIgnoreCase));
 
     var scored = data.Select(d => new
     {
@@ -134,4 +158,4 @@ static Document[] Search(IEnumerable<Document> data, string question, bool isPer
 internal record Edit(string Action, Document? Document);
 internal record Access(string Subject);
 internal record AskRequest(string Question);
-internal record Document(string Title, string Text, string[] Keywords);
+internal record Document(string Title, string Text, string[] Keywords, string? Link = null);

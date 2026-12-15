@@ -1,12 +1,27 @@
+import {createServer} from 'node:http'
 import {spawn} from 'node:child_process'
 import {readFileSync} from 'node:fs'
 import {setTimeout as sleep} from 'node:timers/promises'
 import assert from 'node:assert/strict'
 
 const config = JSON.parse(readFileSync('Hub/appsettings.json', 'utf8'))
-const base = config.Urls
-const children = []
 const testing = process.argv.includes('--test')
+const base = testing ? 'http://127.0.0.1:15210' : config.Urls
+let embed
+if (testing) {
+  // Deterministic vectors exercise extraction, persistence and ranking without a GPU in CI.
+  embed = createServer(async (req,res)=>{
+    let data=''
+    for await (const chunk of req) data+=chunk
+    const {input}=JSON.parse(data)
+    const embeddings=input.map(t=>/home office/i.test(t)?[1,0]:[0,1])
+    res.setHeader('content-type','application/json')
+    res.end(JSON.stringify({embeddings}))
+  })
+  await new Promise(resolve=>embed.listen(0,'127.0.0.1',resolve))
+  config.Topics.forEach((t,i)=>t.Url='http://127.0.0.1:'+(15211+i))
+}
+const children = []
 const secret = crypto.randomUUID()
 const hubKeys = Object.fromEntries(config.Topics.map((_,i)=>['Topics__'+i+'__Key',secret+i]))
 function launch(project, settings, ...args) {
@@ -20,13 +35,16 @@ function launch(project, settings, ...args) {
 process.on('exit', () => children.forEach(p => p.kill()))
 process.on('SIGINT', () => process.exit(0))
 process.on('SIGTERM', () => process.exit(0))
-const testDb = 'test-'+process.pid+'.db'
+const testDb = 'test-'+crypto.randomUUID()+'.db'
 for (const [index,t] of config.Topics.entries()) {
   const extra = testing && t.Id==='people' ? ['--ConnectionStrings:People','Data Source='+testDb] : []
-  if(testing) extra.push('--DocumentStore','.local/'+testDb)
+  if(testing){
+    hubKeys['Topics__'+index+'__Url']=t.Url
+    extra.push('--DocumentStore','.local/'+testDb,'--Embeddings:Endpoint','http://127.0.0.1:'+embed.address().port)
+  }
   launch('Specialist',{ServiceKey:secret+index},'--Topic',t.Id,'--urls',t.Url,...extra)
 }
-launch('Hub',hubKeys)
+launch('Hub',hubKeys,'--urls',base)
 await Promise.all([base,...config.Topics.map(t=>t.Url)].map(async url => {
   for (let i=0;i<100;i++) {
     try { if ((await fetch(url+'/health')).ok) return } catch {}
@@ -82,10 +100,25 @@ if (testing) {
   assert.equal((await ask()).answer,document.text)
   await call(path,200,{action:'remove',document})
   assert.deepEqual((await ask()).sources,[])
+  async function upload(name,content,status=200){
+    const result=await fetch(base+'/api/admin/files/hr?name='+encodeURIComponent(name),{
+      method:'POST',headers:{cookie,'Content-Type':'application/octet-stream'},body:content})
+    assert.equal(result.status,status,name)
+    return result.json()
+  }
+  for (const [name,count] of [['Employee benefits.pdf',4],['Training calendar.xlsx',4],['Workplace handbook.docx',9]]){
+    const result=await upload(name,readFileSync('fixtures/hr/'+name))
+    assert.equal(result.chunks,count)
+  }
+  await upload('Employee benefits.pdf',Buffer.from('invalid'),400)
+  const answer=await (await call('/api/ask',200,{topic:'hr',question:'Home office reimbursement?'})).json()
+  assert.match(answer.answer,/1,750/)
+  assert.match(answer.links[0],/#page=2$/)
   await call('/logout',200,{})
   await call('/api/me',401)
   await call('/demo?profile=ivan',200,{})
   assert.deepEqual((await (await call('/api/topics')).json()).map(t=>t.id),['people','hr'])
+  await upload('invalid.pdf',Buffer.from('invalid'),403)
   await call(admin+'/users',403)
   await call(admin+'/users',403,{action:'grant',id:5,topic:'bank-01',allow:true})
   await call(admin+'/documents/hr',403)

@@ -54,6 +54,7 @@ export default function Admin({request, close}) {
     <div className="tabs">{['Access','Employees','Banks','Documents'].map(t=>
       <button key={t} aria-pressed={t===tab} disabled={busy} onClick={()=>{select(t);warn('');notify('')}}>{t}</button>)}</div>
     {error && <p role="alert">{error}</p>}
+    {busy && <p role="status">Processing…</p>}
     {message && <p role="status">{message}</p>}
     <fieldset disabled={busy} key={tab}>
     {tab==='Access' && user && <>
@@ -123,6 +124,8 @@ function Sources({topics,save,request,warn,notify}) {
   return <>
     <label>Topic<select value={topic} onChange={e=>{notify('');warn('');select(e.target.value)}}>
       {topics.map(t=><option key={t.id} value={t.id}>{t.title}</option>)}</select></label>
+    <Uploads key={topic} {...{topic,request,save,warn}}/>
+    <h3>Manual entries</h3>
     <label>Source<select value={index} onChange={e=>edit(Number(e.target.value))}><option value={-1}>+ New document</option>
       {docs.map((d,i)=><option value={i} key={d.title}>{d.title}</option>)}</select></label>
     <form key={topic+':'+index} onSubmit={submit}>
@@ -135,4 +138,32 @@ function Sources({topics,save,request,warn,notify}) {
       }}>Remove document</button>}
     </form>
   </>
+}
+
+function Uploads({topic, request, save, warn}) {
+  const [files,setFiles] = useState([])
+  const path='/files/'+encodeURIComponent(topic)
+  const reload=async()=>setFiles(await request('/api'+path))
+  useEffect(()=>{reload().catch(e=>warn(e.message))},[topic])
+  function submit(e){
+    e.preventDefault()
+    const form=e.currentTarget
+    const file=form.upload.files[0]
+    if(!file || !file.size || file.size>10485760) return warn('Choose a file up to 10 MiB.')
+    if(files.some(f=>f.name.toLowerCase()===file.name.toLowerCase()) && !confirm('Replace the current version? Old links will expire.'))return
+    save(file,'Indexed and ready for search.',path+'?name='+encodeURIComponent(file.name),async()=>{form.reset();await reload()})
+  }
+  return <section className="uploads">
+    <h3>Indexed files</h3>
+    {files.map(f=><div key={f.id} className="permission"><div>
+      <a href={'/api'+path+'/'+f.id} target="_blank" rel="noreferrer">{f.name}</a>
+      <small>Version {f.version} · {f.chunks} passages</small></div>
+      <button type="button" className="danger" onClick={()=>{
+        if(confirm('Delete '+f.name+' and its search index?'))save('DELETE','File removed.',path+'/'+f.id,reload)
+      }}>Delete</button></div>)}
+    <form onSubmit={submit}>
+      <label>PDF, Word or Excel · 10 MiB max<input type="file" name="upload" accept=".pdf,.docx,.xlsx" required/></label>
+      <button className="primary">Upload and index</button>
+    </form>
+  </section>
 }

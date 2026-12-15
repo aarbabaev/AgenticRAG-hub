@@ -82,3 +82,4 @@ summary{cursor:pointer;font-weight:700;margin-bottom:8px}
   .examples button{padding:12px}
   .login{padding:24px 16px}
 }
+.sourceLink,.uploads a,.answer a{color:var(--blue);text-decoration:underline;overflow-wrap:anywhere;display:inline}.sourceLink{display:flex;border-top:var(--border);padding:14px 0}.uploads .permission>div{min-width:0}.answer small{max-width:100%}
