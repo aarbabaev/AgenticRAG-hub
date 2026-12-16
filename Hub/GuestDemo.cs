@@ -94,7 +94,9 @@ internal static class GuestDemo
                 try
                 {
                     using var client = clients.CreateClient("telegram");
-                    await Send(client,settings["Token"]!,settings["ChatId"]!);
+                    var message = LoginNotice.Format(ctx.Connection.RemoteIpAddress!, ctx.Request.Headers,
+                        settings, DateTimeOffset.UtcNow);
+                    await Send(client,settings["Token"]!,settings["ChatId"]!,message);
                 }
                 catch (Exception)
                 {
@@ -110,10 +112,10 @@ internal static class GuestDemo
         ip != null && !IPAddress.IsLoopback(ip) && IPAddress.TryParse(excluded,out var owner)
         && !ip.MapToIPv6().Equals(owner.MapToIPv6());
 
-    internal static async Task Send(HttpClient client,string token,string chatId)
+    internal static async Task Send(HttpClient client,string token,string chatId,string message)
     {
         using var result = await client.PostAsJsonAsync($"/bot{token}/sendMessage", new {
-            chat_id = chatId, text = $"Arm.AI Hub · Guest signed in at {DateTimeOffset.UtcNow:yyyy-MM-dd HH:mm:ss} UTC."
+            chat_id = chatId, text = message
         });
         result.EnsureSuccessStatusCode();
     }

@@ -16,6 +16,19 @@ export default {
     headers.set('X-Arm-Key', env.EDGE_KEY)
     headers.set('X-Arm-Host', hostname)
     headers.set('X-Arm-Client', request.headers.get('CF-Connecting-IP') || '')
+    // Only forward trusted network metadata for the request that creates the session.
+    if (hostname === app && url.pathname.toLowerCase().replace(/\/$/, '') === '/exchange' && request.method === 'POST') {
+      const { country, city, asOrganization, asn } = request.cf || {}
+      if (country && /^[A-Z]{2}$/.test(country) && country !== 'XX') {
+        for (const locale of ['en', 'ru']) {
+          const name = new Intl.DisplayNames([locale], { type: 'region' }).of(country)
+          headers.set('X-Arm-Country-' + locale, encodeURIComponent(name))
+        }
+      }
+      if (city) headers.set('X-Arm-City', encodeURIComponent(city))
+      if (asOrganization || asn) headers.set('X-Arm-Network', encodeURIComponent(asOrganization || 'AS' + asn))
+      headers.set('User-Agent', request.headers.get('User-Agent') || '')
+    }
     url.hostname = 'arm-hub-origin.aarbabaev.dev'
     const result = await fetch(url, {
       method: request.method, headers, body: request.body, redirect:'manual', cache:'no-store'

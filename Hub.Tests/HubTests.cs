@@ -45,16 +45,54 @@ public class HubTests
     }
 
     [Fact]
-    public async Task TelegramPayloadContainsNoUserContent()
+    public void LoginNoticeUsesTrustedLocationAndDubaiTime()
+    {
+        var headers = new Microsoft.AspNetCore.Http.HeaderDictionary {
+            ["X-Arm-Country-en"]="Brazil", ["X-Arm-City"]="S%C3%A3o%20Paulo", ["X-Arm-Network"]="Example%20Telecom",
+            ["User-Agent"]="Mozilla/5.0 (Windows NT 10.0) Chrome/130 Edg/130 private-detail"
+        };
+        var settings = new ConfigurationBuilder().AddInMemoryCollection().Build();
+        var notice = LoginNotice.Format(IPAddress.Parse("::ffff:192.0.2.8"),headers,settings,
+            new DateTimeOffset(2026,12,31,22,30,0,TimeSpan.Zero));
+        Assert.Contains("192.0.2.8",notice);
+        Assert.Contains("Brazil, São Paulo",notice);
+        Assert.Contains("Example Telecom",notice);
+        Assert.Contains("Edge (Windows)",notice);
+        Assert.Contains("2027-01-01 02:30:00",notice);
+        Assert.DoesNotContain("private-detail",notice);
+        settings["Format"] = "{0}|{1}|{2}|{3}";
+        settings["CityNames"] = "São Paulo=SP";
+        settings["Locale"] = "ru";
+        Assert.Equal("192.0.2.8|SP|Example Telecom|Edge (Windows)",
+            LoginNotice.Format(IPAddress.Parse("192.0.2.8"),headers,settings,DateTimeOffset.UtcNow));
+    }
+
+    [Fact]
+    public void MissingOrInvalidNetworkDetailsStillProduceANotice()
+    {
+        var headers = new Microsoft.AspNetCore.Http.HeaderDictionary {
+            ["X-Arm-City"]="bad%0Avalue", ["X-Forwarded-For"]="spoofed", ["User-Agent"]="secret"
+        };
+        var notice = LoginNotice.Format(IPAddress.Parse("2001:db8::7"),headers,
+            new ConfigurationBuilder().Build(),DateTimeOffset.UtcNow);
+        Assert.Contains("Source IP: 2001:db8::7",notice);
+        Assert.Contains("Approximate location: —",notice);
+        Assert.Contains("Network provider: —",notice);
+        Assert.DoesNotContain("spoofed",notice);
+        Assert.DoesNotContain("secret",notice);
+    }
+
+    [Fact]
+    public async Task TelegramPayloadContainsNoChatContent()
     {
         using var handler = new Capture();
         using var client = new HttpClient(handler) { BaseAddress = new Uri("https://example.invalid/") };
-        await GuestDemo.Send(client,"123456:fake-token","123");
+        await GuestDemo.Send(client,"123456:fake-token","123","Login: guest");
         Assert.Equal("/bot123456:fake-token/sendMessage",handler.Path);
         using var json = System.Text.Json.JsonDocument.Parse(handler.Body);
         Assert.Equal(2,json.RootElement.EnumerateObject().Count());
         Assert.Equal("123",json.RootElement.GetProperty("chat_id").GetString());
-        Assert.StartsWith("Arm.AI Hub · Guest signed in at",json.RootElement.GetProperty("text").GetString());
+        Assert.Equal("Login: guest",json.RootElement.GetProperty("text").GetString());
     }
 
     sealed class Capture : HttpMessageHandler

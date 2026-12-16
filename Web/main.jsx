@@ -124,7 +124,7 @@ function GuestLogin(){
     <label>Password<input name="password" autoComplete="off" type="password" defaultValue="TryArmAI" required/></label>
     <button className="primary" disabled={busy}>Enter demo <ArrowUpRight size={18}/></button>
     {error && <div role="alert">{error}</div>}
-    <small>Use fictional data only. Sign-ins may notify the owner. Chats expire after one day.</small>
+    <small>Use fictional data only. The owner may receive your IP, approximate location, network provider, browser, OS and sign-in time via Telegram. Chats expire after one day.</small>
   </form>
 }
 

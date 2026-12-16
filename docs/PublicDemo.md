@@ -24,7 +24,7 @@ sequenceDiagram
     B->>G: Exchange code at app host through Worker
     G-->>B: Host-only guest cookie
     opt Telegram configured and visitor IP differs
-        G->>Telegram: Guest sign-in timestamp
+        G->>Telegram: Sign-in time, IP, network, location and client
     end
     B->>G: Ask a question through Worker
     G->>P: Load synthetic guest grants
@@ -56,7 +56,7 @@ Run PowerShell 7 in the repository root. Keep credentials outside the checkout. 
 | EXCLUDED_IP | Owner's public IPv4 or IPv6 address |
 | TELEGRAM_TOKEN, TELEGRAM_CHAT_ID | Optional bot token and private recipient chat ID |
 
-Create a Telegram bot through BotFather, start a conversation with it and set both values in the local file. The bot sends a UTC timestamp after successful public session creation. No visitor IP, question or answer goes to Telegram. The owner exclusion is an exact address match. Update it if the address changes. Missing settings disable notifications. Delivery failures produce a generic warning and leave sign-in working.
+Create a Telegram bot through BotFather, start a conversation with it and set both values in the local file. The bot sends the guest login, source IP, approximate country and city, network operator, HTTPS method, recognized browser and OS, and Dubai time (UTC+4). Cloudflare supplies the network data at ticket exchange. A VPN may identify its exit network. Missing details appear as a dash. The message excludes raw user agents, questions and answers. Restrict the Telegram chat to the owner. Optional TELEGRAM_FORMAT placeholders are {0} for IP, {1} for location, {2} for network, {3} for client and {4:yyyy-MM-dd HH:mm:ss} for Dubai time. TELEGRAM_LOCALE selects en or ru country names. TELEGRAM_CITY_NAMES supports pipe-separated city aliases such as Dubai=DXB. The owner exclusion is an exact address match. Update it if the address changes. Missing settings disable notifications. Delivery failures produce a generic warning and leave sign-in working.
 
 ```powershell
 ./start-guest.ps1 up -Public

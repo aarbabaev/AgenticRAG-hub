@@ -21,6 +21,9 @@ services:
       Guest__EdgeKey: ${EDGE_KEY:-}
       Guest__Telegram__Token: ${TELEGRAM_TOKEN:-}
       Guest__Telegram__ChatId: ${TELEGRAM_CHAT_ID:-}
+      Guest__Telegram__Format: ${TELEGRAM_FORMAT:-}
+      Guest__Telegram__Locale: ${TELEGRAM_LOCALE:-en}
+      Guest__Telegram__CityNames: ${TELEGRAM_CITY_NAMES:-}
       Guest__Telegram__ExcludedIp: ${EXCLUDED_IP:-}
       Topics__0__Key: ${GUEST_KEY_0:?Run start-guest.ps1}
       Topics__1__Key: ${GUEST_KEY_1:?Run start-guest.ps1}
